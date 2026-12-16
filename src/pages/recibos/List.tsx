@@ -5,7 +5,7 @@ import { formatBRL, formatDate, todayISO } from "@/lib/format";
 import { normalizeSearch } from "@/lib/forms";
 import { enderecoImovel } from "@/lib/imovelLabel";
 import { buscarDadosAdministradora } from "@/lib/administradora";
-import { gerarPdfDocumento } from "@/lib/documentosModelo";
+import { gerarPdfDocumento, gerarWordDocumento, type FormatoDownload } from "@/lib/documentosModelo";
 import { downloadBlob } from "@/lib/exportContrato";
 import { mesPorExtenso, montarRecibosHtml, valorPagoNoMes, type DadosRecibo } from "@/lib/recibos";
 import type { Contrato, PagamentoMensal, Proprietario } from "@/lib/types";
@@ -77,7 +77,7 @@ export function RecibosListPage() {
     });
   }
 
-  async function gerar() {
+  async function gerar(formato: FormatoDownload) {
     setGerando(true);
     setErro(null);
     try {
@@ -105,10 +105,11 @@ export function RecibosListPage() {
       });
       recibos.sort((a, b) => (a.locatario?.nome ?? "").localeCompare(b.locatario?.nome ?? ""));
 
-      const blob = await gerarPdfDocumento(montarRecibosHtml(recibos, administradora));
+      const html = montarRecibosHtml(recibos, administradora);
+      const blob = formato === "docx" ? await gerarWordDocumento(html) : await gerarPdfDocumento(html);
       const nome = recibos.length === 1
-        ? `RECIBO - ${recibos[0].locatario?.nome ?? "ALUGUEL"} - ${todayISO()}.pdf`
-        : `RECIBOS DE ALUGUEL - ${todayISO()}.pdf`;
+        ? `RECIBO - ${recibos[0].locatario?.nome ?? "ALUGUEL"} - ${todayISO()}.${formato}`
+        : `RECIBOS DE ALUGUEL - ${todayISO()}.${formato}`;
       downloadBlob(blob, nome);
     } catch (err) {
       setErro(err instanceof Error ? err.message : "Erro ao gerar os recibos.");
@@ -136,7 +137,8 @@ export function RecibosListPage() {
                 <Button variant="secondary" onClick={() => setSelecionados(new Set())}>Limpar</Button>
               </>
             )}
-            <Button onClick={gerar} disabled={gerando || selecionados.size === 0}>{gerando ? "Gerando..." : "Gerar recibo (PDF)"}</Button>
+            <Button variant="secondary" onClick={() => gerar("docx")} disabled={gerando || selecionados.size === 0}>{gerando ? "Gerando..." : "Gerar em Word"}</Button>
+            <Button onClick={() => gerar("pdf")} disabled={gerando || selecionados.size === 0}>{gerando ? "Gerando..." : "Gerar recibo (PDF)"}</Button>
           </div>
         </div>
       </Card>

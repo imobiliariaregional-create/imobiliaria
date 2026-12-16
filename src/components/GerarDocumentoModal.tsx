@@ -1,3 +1,4 @@
+import type { FormatoDownload } from "@/lib/documentosModelo";
 import { useEffect, useState } from "react";
 import { Modal } from "@/components/Modal";
 import { RichTextEditor } from "@/components/RichTextEditor";
@@ -25,7 +26,8 @@ export function GerarDocumentoModal({
   resolver: (conteudoModelo: string) => Promise<string>;
   aviso?: React.ReactNode;
   rotuloSalvar?: string;
-  onSalvar: (conteudoFinal: string, modelo: ModeloContrato) => Promise<void>;
+  /** O PDF fica salvo no sistema; o formato diz o que é baixado para o computador. */
+  onSalvar: (conteudoFinal: string, modelo: ModeloContrato, formato: FormatoDownload) => Promise<void>;
   onClose: () => void;
 }) {
   const [modelos, setModelos] = useState<ModeloContrato[] | null>(null);
@@ -66,12 +68,12 @@ export function GerarDocumentoModal({
     }
   }
 
-  async function salvar() {
+  async function salvar(formato: FormatoDownload) {
     if (!modelo || conteudo === null) return;
     setPending(true);
     setError(null);
     try {
-      await onSalvar(conteudo, modelo);
+      await onSalvar(conteudo, modelo, formato);
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erro ao salvar.");
@@ -109,7 +111,8 @@ export function GerarDocumentoModal({
             </div>
             <div className="flex flex-wrap justify-end gap-2">
               <Button type="button" variant="secondary" onClick={() => setConteudo(null)} disabled={pending}>Voltar</Button>
-              <Button type="button" onClick={salvar} disabled={pending}>{pending ? "Salvando..." : rotuloSalvar}</Button>
+              <Button type="button" variant="secondary" onClick={() => salvar("docx")} disabled={pending}>{pending ? "Salvando..." : "Salvar e baixar Word"}</Button>
+              <Button type="button" onClick={() => salvar("pdf")} disabled={pending}>{pending ? "Salvando..." : rotuloSalvar}</Button>
             </div>
           </>
         )}

@@ -21,6 +21,7 @@ import {
   VerticalPositionRelativeFrom,
   TextWrappingType,
   TextWrappingSide,
+  PageBreak,
 } from "docx";
 import { parseClauseHtml, runsToPlainText, type Align, type ContentBlock, type ParagraphBlock, type TableBlock, type TableCell as ClauseTableCell, type TextRun } from "@/lib/richText";
 import { linhasCabecalho, type CabecalhoDocumento } from "@/lib/contratoDocumento";
@@ -484,6 +485,10 @@ export async function gerarContratoDocxBlob(
   blocks.forEach((block, i) => {
     if (block.type === "table") {
       children.push(tableFromBlock(block));
+      return;
+    }
+    if (ehQuebraDePagina(block)) {
+      children.push(new Paragraph({ children: [new PageBreak()] }));
       return;
     }
     // Os ultimos paragrafos (normalmente onde ficam as assinaturas) sao marcados pra ficarem

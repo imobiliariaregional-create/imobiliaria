@@ -13,7 +13,7 @@ import { useAuth } from "@/lib/auth";
 import { Download, FilePlus2, FileText, FileUp, PenLine, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { GerarDocumentoModal } from "@/components/GerarDocumentoModal";
 import { buscarDadosAdministradora, buscarModelosAtivos } from "@/lib/administradora";
-import { gerarPdfDocumento, resolverContratoAdministracao } from "@/lib/documentosModelo";
+import { gerarPdfDocumento, gerarWordDocumento, resolverContratoAdministracao, type FormatoDownload } from "@/lib/documentosModelo";
 import { downloadBlob } from "@/lib/exportContrato";
 import type { ModeloContrato } from "@/lib/types";
 
@@ -129,7 +129,7 @@ export function AutorizacoesListPage() {
     }
   }
 
-  async function salvarDocumentoGerado(conteudo: string, modelo: ModeloContrato) {
+  async function salvarDocumentoGerado(conteudo: string, modelo: ModeloContrato, formato: FormatoDownload) {
     if (!gerar) return;
     const { item, tipo } = gerar;
     const numero = item.numero ?? "SEM NUMERO";
@@ -144,7 +144,8 @@ export function AutorizacoesListPage() {
     const nomeArquivo = ehContrato
       ? `${numero.replace("/", "-")} - CONTRATO DE ADMINISTRACAO.pdf`
       : `${numero.replace("/", "-")} - ADITIVO INCLUSAO DE IMOVEL ${todayISO()}.pdf`;
-    const blob = await gerarPdfDocumento(conteudo, { numeroContrato: numero, data: ehContrato ? item.data_inicio : todayISO(), tipoImovel: null });
+    const cabecalho = { numeroContrato: numero, data: ehContrato ? item.data_inicio : todayISO(), tipoImovel: null };
+    const blob = await gerarPdfDocumento(conteudo, cabecalho);
     const uploaded = await uploadDriveFile(new File([blob], nomeArquivo, { type: "application/pdf" }), {
       category: "autorizacao",
       folders: [item.proprietarios?.nome, numero],
@@ -163,7 +164,8 @@ export function AutorizacoesListPage() {
       }
       if (item.drive_file_id && item.drive_file_id !== uploaded.id) await deleteDriveFile(item.drive_file_id).catch(() => undefined);
     }
-    downloadBlob(blob, nomeArquivo);
+    if (formato === "docx") downloadBlob(await gerarWordDocumento(conteudo, cabecalho), nomeArquivo.replace(/\.pdf$/, ".docx"));
+    else downloadBlob(blob, nomeArquivo);
     await reload();
   }
 
@@ -260,7 +262,7 @@ export function AutorizacoesListPage() {
         : <>Usa o proprietário, os imóveis marcados, o número e a data desta autorização e a taxa do cadastro do proprietário. O PDF gerado fica guardado na autorização, pronto para baixar ou enviar para assinatura.</>}
       carregarModelos={() => buscarModelosAtivos(gerar?.tipo === "aditivo" ? "aditivo_administracao" : "contrato_administracao", "administracao")}
       resolver={(conteudoModelo) => resolverContratoAdministracao(gerar!.item, conteudoModelo)}
-      rotuloSalvar={gerar?.tipo === "aditivo" ? "Salvar aditivo (PDF)" : "Salvar contrato"}
+      rotuloSalvar="Salvar e baixar PDF"
       onSalvar={salvarDocumentoGerado}
       onClose={() => setGerar(null)}
     />

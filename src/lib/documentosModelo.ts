@@ -1,7 +1,7 @@
 import { supabase } from "@/lib/supabase";
 import { fetchLetterheadDataUrl } from "@/lib/letterhead";
 import { buscarSerieIgpm, calcularReajusteIgpm, placeholdersReajuste, usaReajusteIgpm } from "@/lib/igpm";
-import { gerarContratoPdfBlob } from "@/lib/exportContrato";
+import { gerarContratoDocxBlob, gerarContratoPdfBlob } from "@/lib/exportContrato";
 import { resolverPlaceholders, resolverPlaceholdersAdministracao, substituirPlaceholders } from "@/lib/placeholders";
 import {
   buscarAutorizacaoDoImovel,
@@ -13,6 +13,14 @@ import {
 } from "@/lib/administradora";
 import type { AutorizacaoAdministracao, Contrato, Imovel, Pessoa, Proprietario } from "@/lib/types";
 import type { CabecalhoDocumento } from "@/lib/contratoDocumento";
+
+export type FormatoDownload = "pdf" | "docx";
+
+/** Word (.docx) com o papel timbrado, igual ao "Exportar Word" do documento do contrato. */
+export async function gerarWordDocumento(conteudo: string, cabecalho?: CabecalhoDocumento): Promise<Blob> {
+  const letterheadDataUrl = await fetchLetterheadDataUrl();
+  return gerarContratoDocxBlob(conteudo, { letterheadDataUrl, cabecalho });
+}
 
 /** PDF com o papel timbrado, igual ao "Exportar PDF" do documento do contrato. */
 export async function gerarPdfDocumento(conteudo: string, cabecalho?: CabecalhoDocumento): Promise<Blob> {

@@ -110,6 +110,8 @@ export interface Contrato {
   valor_comissao_fixo: number | null;
   valor_venda: number | null;
   status: StatusContrato;
+  /** Marcado para não renovar: sai do aviso de "a vencer" do painel. */
+  nao_renovar?: boolean;
   observacoes: string | null;
   created_at: string;
   imoveis?: Imovel | null;

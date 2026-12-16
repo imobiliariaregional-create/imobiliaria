@@ -4,12 +4,22 @@ import { supabase } from "@/lib/supabase";
 import { Card, Badge, EmptyState, LoadingState } from "@/components/ui";
 import { formatBRL, formatDate, formatMonth, todayISO, addDaysISO, diffDiasISO } from "@/lib/format";
 import { imovelLabel } from "@/lib/imovelLabel";
+import { useAuth } from "@/lib/auth";
 import type { Contrato, PagamentoMensal, ContaConsumo, LaudoVistoria } from "@/lib/types";
 import { ArrowUpRight, Banknote, CalendarClock, CircleAlert, Droplets, FileClock, House, WalletCards } from "lucide-react";
 
 export function DashboardPage() {
   const [loading, setLoading] = useState(true);
+  const { papel } = useAuth();
+  const podeEditar = papel === "admin" || papel === "corretor";
   const [contratosAVencer, setContratosAVencer] = useState<Contrato[]>([]);
+
+  async function marcarNaoRenovar(c: Contrato) {
+    if (!window.confirm(`Marcar o contrato ${c.numero_contrato ?? ""} como "não renovar"? Ele sai deste aviso. Dá para desfazer na tela do contrato.`)) return;
+    const { error } = await supabase.rpc("definir_nao_renovar", { p_contrato_id: c.id, p_nao_renovar: true });
+    if (error) { alert(error.message); return; }
+    setContratosAVencer((lista) => lista.filter((item) => item.id !== c.id));
+  }
   const [contratosVencidos, setContratosVencidos] = useState<Contrato[]>([]);
   const [visitasAgendar, setVisitasAgendar] = useState<{ contrato: Contrato; proxima: string }[]>([]);
   const [vistoriaSaidaPendente, setVistoriaSaidaPendente] = useState<Contrato[]>([]);
@@ -57,7 +67,7 @@ export function DashboardPage() {
       const contratosAtivos = contratosAtivosRes.data ?? [];
 
       const aVencer = contratosAtivos
-        .filter((c) => c.vigencia_final && c.vigencia_final >= hoje && c.vigencia_final <= em90Dias)
+        .filter((c) => !c.nao_renovar && c.vigencia_final && c.vigencia_final >= hoje && c.vigencia_final <= em90Dias)
         .sort((a, b) => (a.vigencia_final ?? "").localeCompare(b.vigencia_final ?? ""));
       const vencidos = contratosAtivos
         .filter((c) => c.vigencia_final && c.vigencia_final < hoje)
@@ -154,7 +164,10 @@ export function DashboardPage() {
                     </Link>
                     <p className="mt-1 text-xs text-slate-500">Vigência final: {formatDate(c.vigencia_final)}</p>
                   </div>
-                  <Badge color="yellow">{c.tipo}</Badge>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <Badge color="yellow">{c.tipo}</Badge>
+                    {podeEditar && <button type="button" onClick={() => marcarNaoRenovar(c)} className="rounded-lg border border-slate-300 px-2 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-50" title="Não vai renovar: tirar deste aviso">Não renovar</button>}
+                  </div>
                 </li>
               ))}
             </ul>
@@ -175,7 +188,7 @@ export function DashboardPage() {
                     </Link>
                     <p className="mt-1 text-xs text-slate-500">Venceu em: {formatDate(c.vigencia_final)}</p>
                   </div>
-                  <Badge color="red">vencido</Badge>
+                  <Badge color="red">{c.nao_renovar ? "não renovar · encerrar" : "vencido"}</Badge>
                 </li>
               ))}
             </ul>

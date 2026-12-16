@@ -12,7 +12,7 @@ import { upperOrNull, useFormDraft } from "@/lib/forms";
 import { deleteDriveFile, downloadDriveFile, uploadDriveFile } from "@/lib/googleDrive";
 import { GerarDocumentoModal } from "@/components/GerarDocumentoModal";
 import { buscarModelosAtivos } from "@/lib/administradora";
-import { gerarPdfDocumento, resolverAditivoContrato } from "@/lib/documentosModelo";
+import { gerarPdfDocumento, gerarWordDocumento, type FormatoDownload, resolverAditivoContrato } from "@/lib/documentosModelo";
 import { substituirPlaceholders } from "@/lib/placeholders";
 import { downloadBlob } from "@/lib/exportContrato";
 import type { ModeloContrato } from "@/lib/types";
@@ -232,7 +232,7 @@ export function ContratoDetailPage() {
   }
 
   /** Cria o aditivo (o banco dá o número), troca #numero_aditivo, salva o PDF e baixa. */
-  async function salvarAditivoGerado(conteudoFinal: string, modelo: ModeloContrato) {
+  async function salvarAditivoGerado(conteudoFinal: string, modelo: ModeloContrato, formato: FormatoDownload) {
     if (!contrato) return;
     const tipo: TipoAditivo = /RENOVA|PRORROGA/i.test(modelo.nome) ? "prazo" : "clausulas";
     const { data: criado, error } = await supabase
@@ -246,7 +246,8 @@ export function ContratoDetailPage() {
     const conteudo = substituirPlaceholders(conteudoFinal, { numero_aditivo: numero });
     const nomeArquivo = `${numero.replace("/", "-")} - ${modelo.nome}.pdf`;
     try {
-      const blob = await gerarPdfDocumento(conteudo, { numeroContrato: numero, data: criado.data, tipoImovel: contrato.imoveis?.tipo_imovel ?? null });
+      const cabecalho = { numeroContrato: numero, data: criado.data, tipoImovel: contrato.imoveis?.tipo_imovel ?? null };
+      const blob = await gerarPdfDocumento(conteudo, cabecalho);
       const uploaded = await uploadDriveFile(new File([blob], nomeArquivo, { type: "application/pdf" }), {
         category: "aditivo",
         folders: [criado.data.slice(0, 4), `${contrato.numero_contrato ?? "SEM NUMERO"} - ${contrato.imoveis ? enderecoImovel(contrato.imoveis) : "IMOVEL"}`],
@@ -256,7 +257,8 @@ export function ContratoDetailPage() {
         drive_file_id: uploaded.id, drive_file_name: uploaded.name, drive_mime_type: uploaded.mimeType, drive_file_size: Number(uploaded.size),
       }).eq("id", criado.id);
       if (updateError) throw new Error(updateError.message);
-      downloadBlob(blob, nomeArquivo);
+      if (formato === "docx") downloadBlob(await gerarWordDocumento(conteudo, cabecalho), nomeArquivo.replace(/\.pdf$/, ".docx"));
+      else downloadBlob(blob, nomeArquivo);
     } catch (err) {
       await reload();
       throw new Error(`O aditivo ${numero} foi criado, mas o PDF não foi salvo: ${err instanceof Error ? err.message : "erro desconhecido"}. Exclua o aditivo e gere de novo, ou anexe o arquivo manualmente.`);
@@ -269,6 +271,12 @@ export function ContratoDetailPage() {
     const { error } = await supabase.from("aditivos_contratuais").delete().eq("id", aditivo.id);
     if (error) { alert(error.message); return; }
     if (aditivo.drive_file_id) await deleteDriveFile(aditivo.drive_file_id, "aditivo");
+    await reload();
+  }
+
+  async function alternarNaoRenovar(valor: boolean) {
+    const { error } = await supabase.rpc("definir_nao_renovar", { p_contrato_id: id, p_nao_renovar: valor });
+    if (error) { alert(error.message); return; }
     await reload();
   }
 
@@ -306,6 +314,12 @@ export function ContratoDetailPage() {
           </Card>
         )}
         <div className="max-w-2xl mt-4">
+          {contrato.tipo !== "venda" && (papel === "admin" || papel === "corretor") && (
+            <label className="mb-4 flex items-start gap-2 rounded-xl border border-slate-200 bg-white p-3 text-sm">
+              <input type="checkbox" className="mt-0.5" checked={Boolean(contrato.nao_renovar)} onChange={(e) => alternarNaoRenovar(e.target.checked)} />
+              <span><b>Não renovar este contrato</b><span className="block text-slate-500">O painel deixa de avisar a renovação. Depois de vencido, aparece como "não renovar · encerrar".</span></span>
+            </label>
+          )}
           {papel === "admin" && <Button type="button" variant="danger" onClick={handleDelete}>Excluir contrato</Button>}
         </div>
       </div>
@@ -323,7 +337,7 @@ export function ContratoDetailPage() {
           aviso={<>O aditivo usa os dados atuais deste contrato. Na <b>renovação</b>, atualize antes, no formulário acima, a data de início, a duração e o valor do novo período. O número do aditivo (#numero_aditivo) é preenchido ao salvar.</>}
           carregarModelos={() => buscarModelosAtivos("aditivo_contrato", contrato.tipo)}
           resolver={(conteudoModelo) => resolverAditivoContrato(contrato, conteudoModelo)}
-          rotuloSalvar="Salvar aditivo (PDF)"
+          rotuloSalvar="Salvar e baixar PDF"
           onSalvar={salvarAditivoGerado}
           onClose={() => setModalAditivo(false)}
         />
