@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolverPlaceholders, resolverPlaceholdersAdministracao, substituirPlaceholders } from "@/lib/placeholders";
+import { resolverPlaceholders, resolverPlaceholdersAdministracao, somarMeses, substituirPlaceholders } from "@/lib/placeholders";
 import type { AutorizacaoAdministracao, Contrato, Imovel, Proprietario } from "@/lib/types";
 import type { DadosAdministradora } from "@/lib/administradora";
 
@@ -39,5 +39,18 @@ describe("códigos da administradora", () => {
     expect(v.nome_locador).toBe("JOÃO DONO");
     expect(substituirPlaceholders("#nome_administradora, procuradora de #nome_locador, aditivo #numero_aditivo", v))
       .toBe("IMOBILIÁRIA REGIONAL LTDA, procuradora de JOÃO DONO, aditivo #numero_aditivo");
+  });
+});
+
+describe("prorrogação", () => {
+  it("começa no fim da vigência e dura o mesmo prazo", () => {
+    const contrato = { id: "c2", tipo: "aluguel", data_inicio: "2025-10-10", vigencia_final: "2026-10-10", duracao_meses: 12 } as unknown as Contrato;
+    const v = resolverPlaceholders({ contrato, imovel, proprietario, pessoa: null });
+    expect(v.prorrogacao_inicio).toBe("10/10/2026");
+    expect(v.prorrogacao_fim).toBe("10/10/2027");
+  });
+  it("ajusta para o último dia do mês", () => {
+    expect(somarMeses("2026-01-31", 1)).toBe("2026-02-28");
+    expect(somarMeses("2026-11-15", 3)).toBe("2027-02-15");
   });
 });

@@ -225,6 +225,15 @@ export function resolverPlaceholders({ contrato, imovel, proprietario, pessoa, a
     contrato.duracao_meses != null
       ? `${numeroPorExtenso(contrato.duracao_meses)} ${contrato.duracao_meses === 1 ? "mês" : "meses"}`
       : "";
+  // Prorrogação (aditivo de renovação): o novo período começa no fim da vigência
+  // atual e dura o mesmo número de meses do contrato. Revisável no texto gerado.
+  const prorrogacaoFim = contrato.vigencia_final && contrato.duracao_meses != null
+    ? somarMeses(contrato.vigencia_final, contrato.duracao_meses)
+    : null;
+  v.prorrogacao_inicio = v.vigencia_final;
+  v.prorrogacao_inicio_extenso = v.vigencia_final_extenso;
+  v.prorrogacao_fim = prorrogacaoFim ? formatDate(prorrogacaoFim) : "";
+  v.prorrogacao_fim_extenso = prorrogacaoFim ? dataPorExtenso(prorrogacaoFim) : "";
   v.dia_pagamento = contrato.dia_pagamento != null ? String(contrato.dia_pagamento) : "";
   v.valor_aluguel = contrato.valor_aluguel != null ? formatBRL(contrato.valor_aluguel) : "";
   v.valor_aluguel_extenso = contrato.valor_aluguel != null ? valorPorExtensoBRL(contrato.valor_aluguel) : "";
@@ -322,6 +331,10 @@ export const PLACEHOLDERS: PlaceholderInfo[] = [
   { codigo: "#vigencia_final_extenso", descricao: "Vigência final por extenso", categoria: "Contrato" },
   { codigo: "#duracao_meses", descricao: "Duração do contrato em meses", categoria: "Contrato" },
   { codigo: "#duracao_meses_extenso", descricao: "Duração do contrato por extenso", categoria: "Contrato" },
+  { codigo: "#prorrogacao_inicio", descricao: "Início do novo período na renovação (= vigência final atual)", categoria: "Contrato" },
+  { codigo: "#prorrogacao_inicio_extenso", descricao: "Início da prorrogação por extenso", categoria: "Contrato" },
+  { codigo: "#prorrogacao_fim", descricao: "Fim do novo período na renovação (vigência final + duração do contrato)", categoria: "Contrato" },
+  { codigo: "#prorrogacao_fim_extenso", descricao: "Fim da prorrogação por extenso", categoria: "Contrato" },
   { codigo: "#dia_pagamento", descricao: "Dia de pagamento do aluguel", categoria: "Contrato" },
   { codigo: "#valor_aluguel", descricao: "Valor do aluguel em R$", categoria: "Contrato" },
   { codigo: "#valor_aluguel_extenso", descricao: "Valor do aluguel por extenso", categoria: "Contrato" },
@@ -355,3 +368,14 @@ export const PLACEHOLDERS: PlaceholderInfo[] = [
   { codigo: "#taxa_administracao_extenso", descricao: "Taxa de administração por extenso (ex: dez por cento)", categoria: "Administração" },
   { codigo: "#imoveis_administrados", descricao: "Lista dos imóveis do contrato de administração (só no contrato de administração e seus aditivos)", categoria: "Administração" },
 ];
+
+/** Soma meses a uma data ISO (yyyy-mm-dd). Dia que não existe no mês final vira o último dia do mês. */
+export function somarMeses(iso: string, meses: number): string {
+  const [ano, mes, dia] = iso.slice(0, 10).split("-").map(Number);
+  const total = mes - 1 + meses;
+  const anoFinal = ano + Math.floor(total / 12);
+  const mesFinal = ((total % 12) + 12) % 12;
+  const ultimoDia = new Date(Date.UTC(anoFinal, mesFinal + 1, 0)).getUTCDate();
+  const d = Math.min(dia, ultimoDia);
+  return `${anoFinal}-${String(mesFinal + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+}
