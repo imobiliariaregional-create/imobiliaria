@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { iniciarVerificacaoPeriodica } from "@/lib/avisos";
+import { useEffect, useState } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { Nav } from "@/components/Nav";
 import { Menu } from "lucide-react";
@@ -21,6 +22,9 @@ export function AppLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
   const location = useLocation();
   const section = location.pathname.split("/")[1];
+
+  // Avisos de pendências no computador: ao abrir o sistema e a cada 2 horas.
+  useEffect(() => iniciarVerificacaoPeriodica(), []);
 
   return (
     <div className="min-h-screen lg:flex">

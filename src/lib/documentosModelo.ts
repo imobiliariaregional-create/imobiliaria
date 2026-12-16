@@ -1,3 +1,4 @@
+import { exigirCadastrosCompletos } from "@/lib/cadastro";
 import { supabase } from "@/lib/supabase";
 import { fetchLetterheadDataUrl } from "@/lib/letterhead";
 import { buscarSerieIgpm, calcularReajusteIgpm, placeholdersReajuste, usaReajusteIgpm } from "@/lib/igpm";
@@ -56,6 +57,10 @@ export async function resolverAditivoContrato(contrato: Contrato, conteudoModelo
         : Promise.resolve(null),
   ]);
   if (error || !proprietario) throw new Error("Não foi possível carregar o proprietário do imóvel.");
+  exigirCadastrosCompletos([
+    { registro: proprietario, tipo: "proprietario", papel: contrato.tipo === "venda" ? "VENDEDOR(A)" : "LOCADOR(A)" },
+    { registro: pessoa, tipo: "cliente", papel: contrato.tipo === "venda" ? "COMPRADOR(A)" : "LOCATÁRIO(A)" },
+  ]);
 
   const administradora = await administradoraParaModelo(conteudoModelo);
   let autorizacao: AutorizacaoAdministracao | null = null;
@@ -82,6 +87,7 @@ export async function resolverAditivoContrato(contrato: Contrato, conteudoModelo
 export async function resolverContratoAdministracao(autorizacao: AutorizacaoAdministracao, conteudoModelo: string): Promise<string> {
   const proprietario = autorizacao.proprietarios;
   if (!proprietario) throw new Error("Autorização sem proprietário.");
+  exigirCadastrosCompletos([{ registro: proprietario, tipo: "proprietario", papel: "PROPRIETÁRIO(A)" }]);
   const imoveis = (autorizacao.autorizacao_imoveis ?? [])
     .map((link) => link.imoveis)
     .filter((imovel): imovel is Imovel => Boolean(imovel));

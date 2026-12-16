@@ -5,6 +5,8 @@ import { DocumentoInput } from "@/components/DocumentoInput";
 import { applyFormValues, getDraftValue, upper, upperOrNull, useFormDraft, validateCPFCNPJ } from "@/lib/forms";
 import { consultarCNPJ } from "@/lib/cnpj";
 import { PhoneInput } from "@/components/PhoneInput";
+import { EnderecoInputs, lerEndereco } from "@/components/EnderecoInputs";
+import { montarEndereco } from "@/lib/cadastro";
 import { QualificacaoInputs } from "@/components/QualificacaoInputs";
 
 export type PessoaPayload = Omit<Pessoa, "id" | "created_at" | "asaas_customer_id">;
@@ -39,6 +41,7 @@ export function PessoaForm({
       if (tipoPessoa === "juridica" && !validateCPFCNPJ(representanteCpf, "fisica")) {
         throw new Error("CPF do representante inválido.");
       }
+      const endereco = lerEndereco(formData, upperOrNull);
       await onSubmit({
         nome: upper(formData.get("nome")),
         cpf_cnpj: (formData.get("cpf_cnpj") as string) || null,
@@ -48,7 +51,8 @@ export function PessoaForm({
         nacionalidade: tipoPessoa === "fisica" ? upperOrNull(formData.get("nacionalidade")) : null,
         estado_civil: tipoPessoa === "fisica" ? (formData.get("estado_civil") as Pessoa["estado_civil"]) || null : null,
         profissao: tipoPessoa === "fisica" ? upperOrNull(formData.get("profissao")) : null,
-        endereco: upperOrNull(formData.get("endereco")),
+        ...endereco,
+        endereco: montarEndereco(endereco) || null,
         tipo_pessoa: tipoPessoa,
         representante_nome: tipoPessoa === "juridica" ? upperOrNull(formData.get("representante_nome")) : null,
         representante_cpf: tipoPessoa === "juridica" ? (formData.get("representante_cpf") as string) || null : null,
@@ -98,7 +102,7 @@ export function PessoaForm({
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <DocumentoInput id="cpf_cnpj" name="cpf_cnpj" tipo={tipoPessoa} defaultValue={defaultValues?.cpf_cnpj} draftId={draftId} onCNPJLookup={handleCNPJLookup} />
           {tipoPessoa === "fisica" && <Field label="RG" htmlFor="rg">
-            <Input id="rg" name="rg" defaultValue={defaultValues?.rg ?? ""} />
+            <Input id="rg" name="rg" required defaultValue={defaultValues?.rg ?? ""} />
           </Field>}
         </div>
 
@@ -119,20 +123,18 @@ export function PessoaForm({
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <DocumentoInput id="representante_cpf" name="representante_cpf" tipo="fisica" label="CPF do representante" defaultValue={defaultValues?.representante_cpf} draftId={draftId} />
               <Field label="RG do representante" htmlFor="representante_rg">
-                <Input id="representante_rg" name="representante_rg" defaultValue={defaultValues?.representante_rg ?? ""} />
+                <Input id="representante_rg" name="representante_rg" required defaultValue={defaultValues?.representante_rg ?? ""} />
               </Field>
             </div>
           </div>
         )}
 
-        <Field label="Endereço" htmlFor="endereco">
-          <Input id="endereco" name="endereco" defaultValue={defaultValues?.endereco ?? ""} />
-        </Field>
+        <EnderecoInputs valores={defaultValues} enderecoAntigo={defaultValues?.endereco} />
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <PhoneInput defaultValue={defaultValues?.telefone} />
+          <PhoneInput required defaultValue={defaultValues?.telefone} />
           <Field label="E-mail" htmlFor="email">
-            <Input id="email" name="email" type="email" defaultValue={defaultValues?.email ?? ""} />
+            <Input id="email" name="email" type="email" required defaultValue={defaultValues?.email ?? ""} />
           </Field>
         </div>
 

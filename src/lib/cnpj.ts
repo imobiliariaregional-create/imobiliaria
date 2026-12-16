@@ -20,6 +20,13 @@ export interface BrasilApiCNPJ {
 export interface CNPJFormData {
   nome: string;
   endereco: string;
+  endereco_cep: string;
+  endereco_rua: string;
+  endereco_numero: string;
+  endereco_complemento: string;
+  endereco_bairro: string;
+  endereco_cidade: string;
+  endereco_uf: string;
   telefone: string;
   email: string;
 }
@@ -41,6 +48,13 @@ export function mapCNPJToForm(data: BrasilApiCNPJ): CNPJFormData {
   return {
     nome: upper(data.razao_social),
     endereco: upper(endereco),
+    endereco_cep: data.cep ? formatCEP(data.cep) : "",
+    endereco_rua: upper(logradouro),
+    endereco_numero: upper(data.numero ?? ""),
+    endereco_complemento: upper(data.complemento ?? ""),
+    endereco_bairro: upper(data.bairro ?? ""),
+    endereco_cidade: upper(data.municipio ?? ""),
+    endereco_uf: upper(data.uf ?? ""),
     telefone: onlyDigits(data.ddd_telefone_1 || data.ddd_telefone_2 || ""),
     email: String(data.email ?? "").trim().toLocaleLowerCase("pt-BR"),
   };

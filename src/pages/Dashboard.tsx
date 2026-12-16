@@ -3,11 +3,14 @@ import { Link } from "react-router-dom";
 import { supabase } from "@/lib/supabase";
 import { Card, Badge, Button, EmptyState, ErrorState, LoadingState } from "@/components/ui";
 import { Modal } from "@/components/Modal";
-import { formatBRL, formatDate, formatMonth, todayISO, addDaysISO, diffDiasISO } from "@/lib/format";
+import { formatBRL, formatDate, formatMonth, todayISO, diffDiasISO } from "@/lib/format";
 import { imovelLabel } from "@/lib/imovelLabel";
 import { useAuth } from "@/lib/auth";
-import type { Contrato, PagamentoMensal, ContaConsumo, LaudoVistoria } from "@/lib/types";
-import { ArrowUpRight, Banknote, CalendarClock, CircleAlert, Droplets, FileClock, House, WalletCards } from "lucide-react";
+import type { Contrato, PagamentoMensal, ContaConsumo } from "@/lib/types";
+import { carregarPendencias, type CadastroIncompleto } from "@/lib/pendencias";
+import { linkCadastro } from "@/lib/cadastro";
+import { AvisosComputadorCard } from "@/components/AvisosComputador";
+import { ArrowUpRight, Banknote, CalendarClock, CircleAlert, Droplets, FileClock, House, UserRoundX, WalletCards } from "lucide-react";
 
 export function DashboardPage() {
   const [loading, setLoading] = useState(true);
@@ -37,97 +40,29 @@ export function DashboardPage() {
   const [pagamentosPendentes, setPagamentosPendentes] = useState<PagamentoMensal[]>([]);
   const [contasPendentes, setContasPendentes] = useState<ContaConsumo[]>([]);
   const [totalRecebidoMes, setTotalRecebidoMes] = useState(0);
+  const [cadastrosIncompletos, setCadastrosIncompletos] = useState<CadastroIncompleto[]>([]);
 
   useEffect(() => {
-    const hoje = todayISO();
-    const em90Dias = addDaysISO(hoje, 90);
-    const mesAtual = hoje.slice(0, 7);
-
-    async function load() {
-      const [contratosAtivosRes, candidatosVistoriaRes, pagamentosRes, contasRes, pagamentosDoMesRes] = await Promise.all([
-        supabase
-          .from("contratos")
-          .select("*, imoveis(*), pessoas(*)")
-          .eq("status", "ativo")
-          .returns<Contrato[]>(),
-        supabase
-          .from("contratos")
-          .select("*, imoveis(*), pessoas(*)")
-          .or(`status.neq.ativo,vigencia_final.lt.${hoje}`)
-          .returns<Contrato[]>(),
-        supabase
-          .from("pagamentos_mensais")
-          .select("*, contratos(*, imoveis(*), pessoas(*))")
-          .eq("status", "pendente")
-          .lte("data_vencimento", hoje)
-          .order("data_vencimento", { ascending: true })
-          .returns<PagamentoMensal[]>(),
-        supabase
-          .from("contas_consumo")
-          .select("*, imoveis(*)")
-          .eq("status_pagamento", "pendente")
-          .order("mes_referencia", { ascending: true })
-          .returns<ContaConsumo[]>(),
-        supabase
-          .from("pagamentos_mensais")
-          .select("valor")
-          .eq("status", "pago")
-          .gte("data_pagamento", `${mesAtual}-01`),
-      ]);
-
-      const contratosAtivos = contratosAtivosRes.data ?? [];
-
-      const aVencer = contratosAtivos
-        .filter((c) => !c.nao_renovar && c.vigencia_final && c.vigencia_final >= hoje && c.vigencia_final <= em90Dias)
-        .sort((a, b) => (a.vigencia_final ?? "").localeCompare(b.vigencia_final ?? ""));
-      const vencidos = contratosAtivos
-        .filter((c) => !c.nao_renovar && c.vigencia_final && c.vigencia_final < hoje)
-        .sort((a, b) => (a.vigencia_final ?? "").localeCompare(b.vigencia_final ?? ""));
-
-      const visitas = contratosAtivos
-        .filter((c) => c.periodo_visita_dias)
-        .map((c) => ({
-          contrato: c,
-          proxima: addDaysISO(c.data_ultima_visita ?? c.data_inicio, c.periodo_visita_dias!),
-        }))
-        .filter((v) => diffDiasISO(v.proxima, hoje) <= 2)
-        .sort((a, b) => a.proxima.localeCompare(b.proxima));
-
-      const candidatosVistoria = candidatosVistoriaRes.data ?? [];
-      let semVistoriaSaida: Contrato[] = [];
-      if (candidatosVistoria.length > 0) {
-        const { data: laudosSaida } = await supabase
-          .from("laudos_vistoria")
-          .select("contrato_id")
-          .eq("tipo", "saida")
-          .in(
-            "contrato_id",
-            candidatosVistoria.map((c) => c.id)
-          )
-          .returns<Pick<LaudoVistoria, "contrato_id">[]>();
-        const idsComVistoria = new Set((laudosSaida ?? []).map((l) => l.contrato_id));
-        semVistoriaSaida = candidatosVistoria.filter((c) => !idsComVistoria.has(c.id));
-      }
-
-      setContratosAVencer(aVencer);
-      setContratosVencidos(vencidos);
-      setVisitasAgendar(visitas);
-      setVistoriaSaidaPendente(semVistoriaSaida);
-      setPagamentosPendentes(pagamentosRes.data ?? []);
-      setContasPendentes(contasRes.data ?? []);
-      setTotalRecebidoMes((pagamentosDoMesRes.data ?? []).reduce((acc, p: any) => acc + Number(p.valor), 0));
+    carregarPendencias().then((p) => {
+      setContratosAVencer(p.contratosAVencer);
+      setContratosVencidos(p.contratosVencidos);
+      setVisitasAgendar(p.visitasAgendar);
+      setVistoriaSaidaPendente(p.vistoriaSaidaPendente);
+      setPagamentosPendentes(p.pagamentosPendentes);
+      setContasPendentes(p.contasPendentes);
+      setCadastrosIncompletos(p.cadastrosIncompletos);
+      setTotalRecebidoMes(p.totalRecebidoMes);
       setLoading(false);
-    }
-
-    load();
+    });
   }, []);
 
   if (loading) return <LoadingState />;
 
-  const totalPendencias = pagamentosPendentes.length + contasPendentes.length + contratosVencidos.length;
+  const totalPendencias = pagamentosPendentes.length + contasPendentes.length + contratosVencidos.length + cadastrosIncompletos.length;
 
   return (
     <div>
+      <AvisosComputadorCard />
       <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="eyebrow mb-2">Visão geral</p>
@@ -208,6 +143,28 @@ export function DashboardPage() {
             </ul>
           ) : (
             <EmptyState message="Nenhum contrato vencido." />
+          )}
+        </Card>
+
+        <Card className="overflow-hidden xl:col-span-2">
+          <div className="flex items-center gap-3 border-b border-slate-100 px-5 py-4"><span className="grid size-9 place-items-center rounded-xl bg-rose-50 text-rose-700"><UserRoundX size={18} /></span><div><h2 className="text-sm font-semibold text-slate-900">Cadastros incompletos</h2><p className="text-xs text-slate-500">Clientes e proprietários com dados faltando · quem tem contrato ativo vem primeiro</p></div></div>
+          {cadastrosIncompletos.length > 0 ? (
+            <ul className="max-h-80 divide-y divide-slate-100 overflow-y-auto px-5">
+              {cadastrosIncompletos.map((item) => (
+                <li key={`${item.tipo}-${item.id}`} className="flex items-center justify-between gap-4 py-3 text-sm">
+                  <div className="min-w-0">
+                    <Link to={linkCadastro(item)} className="font-medium text-brand-700 hover:underline">{item.nome || "(sem nome)"}</Link>
+                    <p className="mt-1 text-xs text-slate-500">Falta: {item.faltando.join(", ")}</p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    {item.comContratoAtivo && <Badge color="red">contrato ativo</Badge>}
+                    <Badge color="slate">{item.tipo === "cliente" ? "cliente" : "proprietário"}</Badge>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <EmptyState message="Todos os cadastros estão completos." />
           )}
         </Card>
 

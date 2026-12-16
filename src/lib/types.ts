@@ -1,3 +1,4 @@
+import type { EnderecoPartes } from "@/lib/cadastro";
 export type TipoOperacao = "aluguel" | "administracao" | "venda";
 export type StatusImovel = "disponivel" | "ocupado" | "vendido";
 export type StatusContrato = "ativo" | "encerrado" | "renovado";
@@ -22,7 +23,7 @@ export interface Perfil {
   updated_at: string;
 }
 
-export interface Proprietario {
+export interface Proprietario extends EnderecoPartes {
   id: string;
   nome: string;
   cpf_cnpj: string | null;
@@ -50,7 +51,7 @@ export interface Proprietario {
   created_at: string;
 }
 
-export interface Pessoa {
+export interface Pessoa extends EnderecoPartes {
   id: string;
   nome: string;
   cpf_cnpj: string | null;

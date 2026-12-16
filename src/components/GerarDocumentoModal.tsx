@@ -4,6 +4,8 @@ import { Modal } from "@/components/Modal";
 import { RichTextEditor } from "@/components/RichTextEditor";
 import { Button, ErrorState, Field, Select } from "@/components/ui";
 import type { ModeloContrato } from "@/lib/types";
+import { CadastroIncompletoError, type ItemIncompleto } from "@/lib/cadastro";
+import { CadastroIncompletoAviso } from "@/components/CadastroIncompletoAviso";
 
 /**
  * Escolhe um modelo, monta o texto com os códigos já trocados (resolver) e deixa
@@ -35,12 +37,14 @@ export function GerarDocumentoModal({
   const [conteudo, setConteudo] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [cadastros, setCadastros] = useState<ItemIncompleto[] | null>(null);
 
   useEffect(() => {
     if (!open) return;
     setModelos(null);
     setConteudo(null);
     setError(null);
+    setCadastros(null);
     carregarModelos()
       .then((lista) => {
         setModelos(lista);
@@ -59,10 +63,12 @@ export function GerarDocumentoModal({
     if (!modelo) return;
     setPending(true);
     setError(null);
+    setCadastros(null);
     try {
       setConteudo(await resolver(modelo.conteudo));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Erro ao gerar o texto.");
+      if (err instanceof CadastroIncompletoError) setCadastros(err.itens);
+      else setError(err instanceof Error ? err.message : "Erro ao gerar o texto.");
     } finally {
       setPending(false);
     }
@@ -116,6 +122,7 @@ export function GerarDocumentoModal({
             </div>
           </>
         )}
+        {cadastros && <CadastroIncompletoAviso itens={cadastros} />}
         {error && <ErrorState message={error} />}
       </div>
     </Modal>

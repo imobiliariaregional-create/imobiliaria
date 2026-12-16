@@ -1,0 +1,15 @@
+{
+  "name": "Imobiliária Regional | Gestão",
+  "short_name": "Regional",
+  "description": "Gestão de imóveis, contratos e financeiro da Imobiliária Regional.",
+  "start_url": "./#/dashboard",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f6f5",
+  "theme_color": "#10251e",
+  "lang": "pt-BR",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

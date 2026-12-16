@@ -23,6 +23,8 @@ import {
   type DadosAdministradora,
 } from "@/lib/administradora";
 import type { AutorizacaoAdministracao } from "@/lib/types";
+import { CadastroIncompletoError, exigirCadastrosCompletos, type ItemIncompleto } from "@/lib/cadastro";
+import { CadastroIncompletoAviso } from "@/components/CadastroIncompletoAviso";
 
 /**
  * Busca o que o modelo precisa sobre a ADMINISTRADORA e avisa antes de gerar
@@ -59,6 +61,7 @@ export function ContratoDocumentoPage() {
   const [conteudo, setConteudo] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [cadastros, setCadastros] = useState<ItemIncompleto[] | null>(null);
   const [exportando, setExportando] = useState<"pdf" | "docx" | null>(null);
   const [assinaturaPending, setAssinaturaPending] = useState(false);
   const [importPending, setImportPending] = useState(false);
@@ -108,12 +111,17 @@ export function ContratoDocumentoPage() {
     if (!contrato || !modeloId) return;
     setPending(true);
     setError(null);
+    setCadastros(null);
     try {
       const modelo = modelos.find((m) => m.id === modeloId);
       if (!modelo) throw new Error("Selecione um modelo.");
       const proprietario = contrato.imoveis?.proprietarios;
       if (!proprietario) throw new Error("O imóvel deste contrato não tem proprietário cadastrado.");
 
+      exigirCadastrosCompletos([
+        { registro: proprietario, tipo: "proprietario", papel: contrato.tipo === "venda" ? "VENDEDOR(A)" : "LOCADOR(A)" },
+        { registro: contrato.pessoas, tipo: "cliente", papel: contrato.tipo === "venda" ? "COMPRADOR(A)" : "LOCATÁRIO(A)" },
+      ]);
       const { administradora, autorizacao } = await carregarDadosAdministracao(modelo.conteudo, contrato.imovel_id);
 
       const valores = resolverPlaceholders({
@@ -136,7 +144,8 @@ export function ContratoDocumentoPage() {
       setConteudo(data.conteudo);
       sessionStorage.removeItem(draftKey);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Erro ao gerar documento.");
+      if (err instanceof CadastroIncompletoError) setCadastros(err.itens);
+      else setError(err instanceof Error ? err.message : "Erro ao gerar documento.");
     } finally {
       setPending(false);
     }
@@ -442,6 +451,7 @@ export function ContratoDocumentoPage() {
             </label>
           </Card>
 
+          {cadastros && <CadastroIncompletoAviso itens={cadastros} />}
           {error && <ErrorState message={error} />}
         </div>
       ) : (

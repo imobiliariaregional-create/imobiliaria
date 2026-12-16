@@ -19,6 +19,13 @@ describe("consulta pública de CNPJ", () => {
     })).toEqual({
       nome: "EMPRESA EXEMPLO LTDA",
       endereco: "AVENIDA BRASIL, 100 · CENTRO · SALA 2 · CURIONÓPOLIS/PA · CEP 68523-000",
+      endereco_cep: "68523-000",
+      endereco_rua: "AVENIDA BRASIL",
+      endereco_numero: "100",
+      endereco_complemento: "SALA 2",
+      endereco_bairro: "CENTRO",
+      endereco_cidade: "CURIONÓPOLIS",
+      endereco_uf: "PA",
       telefone: "94999990000",
       email: "contato@exemplo.com",
     });

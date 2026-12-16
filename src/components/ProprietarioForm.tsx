@@ -5,6 +5,8 @@ import { DocumentoInput } from "@/components/DocumentoInput";
 import { applyFormValues, getDraftValue, upper, upperOrNull, useFormDraft, validateCPFCNPJ } from "@/lib/forms";
 import { consultarCNPJ } from "@/lib/cnpj";
 import { PhoneInput } from "@/components/PhoneInput";
+import { EnderecoInputs, lerEndereco } from "@/components/EnderecoInputs";
+import { montarEndereco } from "@/lib/cadastro";
 import { PixInput } from "@/components/PixInput";
 import { QualificacaoInputs } from "@/components/QualificacaoInputs";
 
@@ -40,6 +42,7 @@ export function ProprietarioForm({
       if (tipoPessoa === "juridica" && !validateCPFCNPJ(representanteCpf, "fisica")) {
         throw new Error("CPF do representante inválido.");
       }
+      const endereco = lerEndereco(formData, upperOrNull);
       await onSubmit({
         nome: upper(formData.get("nome")),
         cpf_cnpj: (formData.get("cpf_cnpj") as string) || null,
@@ -49,7 +52,8 @@ export function ProprietarioForm({
         tipo_chave_pix: formData.get("chave_pix") ? formData.get("tipo_chave_pix") as Proprietario["tipo_chave_pix"] : null,
         titular_conta: upperOrNull(formData.get("titular_conta")),
         observacoes: upperOrNull(formData.get("observacoes")),
-        endereco: upperOrNull(formData.get("endereco")),
+        ...endereco,
+        endereco: montarEndereco(endereco) || null,
         rg: tipoPessoa === "fisica" ? upperOrNull(formData.get("rg")) : null,
         nacionalidade: tipoPessoa === "fisica" ? upperOrNull(formData.get("nacionalidade")) : null,
         estado_civil: tipoPessoa === "fisica" ? (formData.get("estado_civil") as Proprietario["estado_civil"]) || null : null,
@@ -108,7 +112,7 @@ export function ProprietarioForm({
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <DocumentoInput id="cpf_cnpj" name="cpf_cnpj" tipo={tipoPessoa} defaultValue={defaultValues?.cpf_cnpj} draftId={draftId} onCNPJLookup={handleCNPJLookup} />
           {tipoPessoa === "fisica" && <Field label="RG" htmlFor="rg">
-            <Input id="rg" name="rg" defaultValue={defaultValues?.rg ?? ""} />
+            <Input id="rg" name="rg" required defaultValue={defaultValues?.rg ?? ""} />
           </Field>}
         </div>
 
@@ -129,20 +133,18 @@ export function ProprietarioForm({
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <DocumentoInput id="representante_cpf" name="representante_cpf" tipo="fisica" label="CPF do representante" defaultValue={defaultValues?.representante_cpf} draftId={draftId} />
               <Field label="RG do representante" htmlFor="representante_rg">
-                <Input id="representante_rg" name="representante_rg" defaultValue={defaultValues?.representante_rg ?? ""} />
+                <Input id="representante_rg" name="representante_rg" required defaultValue={defaultValues?.representante_rg ?? ""} />
               </Field>
             </div>
           </div>
         )}
 
-        <Field label="Endereço" htmlFor="endereco">
-          <Input id="endereco" name="endereco" defaultValue={defaultValues?.endereco ?? ""} />
-        </Field>
+        <EnderecoInputs valores={defaultValues} enderecoAntigo={defaultValues?.endereco} />
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <PhoneInput defaultValue={defaultValues?.telefone} />
+          <PhoneInput required defaultValue={defaultValues?.telefone} />
           <Field label="E-mail" htmlFor="email">
-            <Input id="email" name="email" type="email" defaultValue={defaultValues?.email ?? ""} />
+            <Input id="email" name="email" type="email" required defaultValue={defaultValues?.email ?? ""} />
           </Field>
         </div>
 
