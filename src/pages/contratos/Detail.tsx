@@ -317,7 +317,7 @@ export function ContratoDetailPage() {
           {contrato.tipo !== "venda" && (papel === "admin" || papel === "corretor") && (
             <label className="mb-4 flex items-start gap-2 rounded-xl border border-slate-200 bg-white p-3 text-sm">
               <input type="checkbox" className="mt-0.5" checked={Boolean(contrato.nao_renovar)} onChange={(e) => alternarNaoRenovar(e.target.checked)} />
-              <span><b>Não renovar este contrato</b><span className="block text-slate-500">O painel deixa de avisar a renovação. Depois de vencido, aparece como "não renovar · encerrar".</span></span>
+              <span><b>Não renovar este contrato</b><span className="block text-slate-500">Sai dos avisos de contratos a vencer e vencidos do painel.</span></span>
             </label>
           )}
           {papel === "admin" && <Button type="button" variant="danger" onClick={handleDelete}>Excluir contrato</Button>}

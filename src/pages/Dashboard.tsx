@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "@/lib/supabase";
-import { Card, Badge, EmptyState, LoadingState } from "@/components/ui";
+import { Card, Badge, Button, EmptyState, ErrorState, LoadingState } from "@/components/ui";
+import { Modal } from "@/components/Modal";
 import { formatBRL, formatDate, formatMonth, todayISO, addDaysISO, diffDiasISO } from "@/lib/format";
 import { imovelLabel } from "@/lib/imovelLabel";
 import { useAuth } from "@/lib/auth";
@@ -14,11 +15,21 @@ export function DashboardPage() {
   const podeEditar = papel === "admin" || papel === "corretor";
   const [contratosAVencer, setContratosAVencer] = useState<Contrato[]>([]);
 
-  async function marcarNaoRenovar(c: Contrato) {
-    if (!window.confirm(`Marcar o contrato ${c.numero_contrato ?? ""} como "não renovar"? Ele sai deste aviso. Dá para desfazer na tela do contrato.`)) return;
+  const [confirmarNaoRenovar, setConfirmarNaoRenovar] = useState<Contrato | null>(null);
+  const [salvandoNaoRenovar, setSalvandoNaoRenovar] = useState(false);
+  const [erroNaoRenovar, setErroNaoRenovar] = useState<string | null>(null);
+
+  async function marcarNaoRenovar() {
+    const c = confirmarNaoRenovar;
+    if (!c) return;
+    setSalvandoNaoRenovar(true);
+    setErroNaoRenovar(null);
     const { error } = await supabase.rpc("definir_nao_renovar", { p_contrato_id: c.id, p_nao_renovar: true });
-    if (error) { alert(error.message); return; }
+    setSalvandoNaoRenovar(false);
+    if (error) { setErroNaoRenovar(error.message); return; }
     setContratosAVencer((lista) => lista.filter((item) => item.id !== c.id));
+    setContratosVencidos((lista) => lista.filter((item) => item.id !== c.id));
+    setConfirmarNaoRenovar(null);
   }
   const [contratosVencidos, setContratosVencidos] = useState<Contrato[]>([]);
   const [visitasAgendar, setVisitasAgendar] = useState<{ contrato: Contrato; proxima: string }[]>([]);
@@ -70,7 +81,7 @@ export function DashboardPage() {
         .filter((c) => !c.nao_renovar && c.vigencia_final && c.vigencia_final >= hoje && c.vigencia_final <= em90Dias)
         .sort((a, b) => (a.vigencia_final ?? "").localeCompare(b.vigencia_final ?? ""));
       const vencidos = contratosAtivos
-        .filter((c) => c.vigencia_final && c.vigencia_final < hoje)
+        .filter((c) => !c.nao_renovar && c.vigencia_final && c.vigencia_final < hoje)
         .sort((a, b) => (a.vigencia_final ?? "").localeCompare(b.vigencia_final ?? ""));
 
       const visitas = contratosAtivos
@@ -166,7 +177,7 @@ export function DashboardPage() {
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
                     <Badge color="yellow">{c.tipo}</Badge>
-                    {podeEditar && <button type="button" onClick={() => marcarNaoRenovar(c)} className="rounded-lg border border-slate-300 px-2 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-50" title="Não vai renovar: tirar deste aviso">Não renovar</button>}
+                    {podeEditar && <button type="button" onClick={() => setConfirmarNaoRenovar(c)} className="rounded-lg border border-slate-300 px-2 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-50" title="Não vai renovar: tirar dos avisos">Não renovar</button>}
                   </div>
                 </li>
               ))}
@@ -188,7 +199,10 @@ export function DashboardPage() {
                     </Link>
                     <p className="mt-1 text-xs text-slate-500">Venceu em: {formatDate(c.vigencia_final)}</p>
                   </div>
-                  <Badge color="red">{c.nao_renovar ? "não renovar · encerrar" : "vencido"}</Badge>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <Badge color="red">vencido</Badge>
+                    {podeEditar && <button type="button" onClick={() => setConfirmarNaoRenovar(c)} className="rounded-lg border border-slate-300 px-2 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-50" title="Não vai renovar: tirar dos avisos">Não renovar</button>}
+                  </div>
                 </li>
               ))}
             </ul>
@@ -285,6 +299,19 @@ export function DashboardPage() {
           )}
         </Card>
       </div>
+      <Modal open={confirmarNaoRenovar !== null} title="Não renovar contrato" onClose={() => !salvandoNaoRenovar && setConfirmarNaoRenovar(null)}>
+        <div className="space-y-4">
+          <p className="text-sm text-slate-600">
+            Confirma que o contrato <b>{confirmarNaoRenovar?.numero_contrato ?? ""}</b> de <b>{confirmarNaoRenovar?.imoveis ? imovelLabel(confirmarNaoRenovar.imoveis, confirmarNaoRenovar) : ""}</b> não será renovado?
+          </p>
+          <p className="text-sm text-slate-500">Ele sai dos avisos de contratos a vencer e vencidos. Para desfazer, desmarque a opção na tela do contrato.</p>
+          {erroNaoRenovar && <ErrorState message={erroNaoRenovar} />}
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="secondary" disabled={salvandoNaoRenovar} onClick={() => setConfirmarNaoRenovar(null)}>Cancelar</Button>
+            <Button type="button" disabled={salvandoNaoRenovar} onClick={marcarNaoRenovar}>{salvandoNaoRenovar ? "Salvando..." : "Confirmar: não renovar"}</Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }
