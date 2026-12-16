@@ -5,7 +5,7 @@ import { ImovelForm, type ImovelPayload } from "@/components/ImovelForm";
 import { Modal } from "@/components/Modal";
 import { PessoaForm, type PessoaPayload } from "@/components/PessoaForm";
 import { todayISO, addMonthsISO, formatBRL, formatDate } from "@/lib/format";
-import { imovelLabel } from "@/lib/imovelLabel";
+import { enderecoImovel } from "@/lib/imovelLabel";
 import type { Contrato, Imovel, Pessoa, Proprietario } from "@/lib/types";
 import { getDraftValue, parseBRLInput, upperOrNull, useFormDraft } from "@/lib/forms";
 import { Plus } from "lucide-react";
@@ -154,7 +154,7 @@ export function ContratoForm({
           {bloqueado || imovelFixo ? (
             <>
               <p className="text-sm text-slate-700 py-2">
-                {imovelLabel(imovelFixo ?? imovelSelecionado!, contratosAtivosPorImovel?.get((imovelFixo ?? imovelSelecionado)!.id))} — {tipoLabel[tipo ?? ""]}
+                {enderecoImovel(imovelFixo ?? imovelSelecionado!)} — {tipoLabel[tipo ?? ""]}
               </p>
               <input type="hidden" name="imovel_id" value={imovelFixo?.id ?? defaultValues?.imovel_id ?? ""} />
             </>
@@ -169,7 +169,7 @@ export function ContratoForm({
               <option value="">Selecione...</option>
               {imoveis.map((i) => (
                 <option key={i.id} value={i.id}>
-                  {imovelLabel(i, contratosAtivosPorImovel?.get(i.id))} — {tipoLabel[i.tipo_operacao]}
+                  {enderecoImovel(i)}{contratosAtivosPorImovel?.get(i.id)?.pessoas?.nome ? ` (ocupado: ${contratosAtivosPorImovel.get(i.id)!.pessoas!.nome})` : ""} — {tipoLabel[i.tipo_operacao]}
                 </option>
               ))}
             </Select>

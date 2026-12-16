@@ -5,7 +5,7 @@ import { PageHeader, Card, Button, Field, Select, Input, Badge, Textarea, Loadin
 import { Modal } from "@/components/Modal";
 import { ContratoForm, type ContratoPayload } from "@/components/ContratoForm";
 import { formatBRL, formatDate, formatMonth, todayISO, addDaysISO, addMonthsISO, diffDiasISO } from "@/lib/format";
-import { enderecoImovel, imovelLabel, mapaContratosAtivosPorImovel } from "@/lib/imovelLabel";
+import { enderecoImovel, mapaContratosAtivosPorImovel } from "@/lib/imovelLabel";
 import type { AditivoContratual, Contrato, Imovel, Pessoa, PagamentoMensal, LaudoVistoria, NotaFiscal, TipoAditivo } from "@/lib/types";
 import { confirmDeletion } from "@/lib/actions";
 import { useAuth } from "@/lib/auth";
@@ -354,7 +354,7 @@ export function ContratoDetailPage() {
     <div className="space-y-8">
       <div>
         <PageHeader
-          title={`Contrato ${contrato.numero_contrato ? contrato.numero_contrato + " — " : ""}${tipoLabel[contrato.tipo]} — ${imovelLabel(imovel, contrato)}`}
+          title={`Contrato ${contrato.numero_contrato ? contrato.numero_contrato + " — " : ""}${tipoLabel[contrato.tipo]} — ${enderecoImovel(imovel)}`}
           action={{ href: `/contratos/${id}/documento`, label: "Documento do contrato" }}
         />
         {(papel === "admin" || papel === "corretor") ? (

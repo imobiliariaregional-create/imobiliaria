@@ -6,7 +6,7 @@ import { Modal } from "@/components/Modal";
 import { RichTextEditor } from "@/components/RichTextEditor";
 import { DocumentoContratoView } from "@/components/DocumentoContratoView";
 import { resolverPlaceholders, substituirPlaceholders } from "@/lib/placeholders";
-import { enderecoImovel, imovelLabel } from "@/lib/imovelLabel";
+import { enderecoImovel } from "@/lib/imovelLabel";
 import { fetchLetterheadDataUrl } from "@/lib/letterhead";
 import { downloadBlob, exportContratoDocx, gerarContratoPdfBase64, gerarContratoPdfBlob } from "@/lib/exportContrato";
 import { enviarParaAssinatura, consultarStatusAssinatura, obterDocumentoAssinado, blobParaBase64, STATUS_LABEL } from "@/lib/assinafy";
@@ -401,7 +401,7 @@ export function ContratoDocumentoPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title={`Documento do contrato — ${imovelLabel(contrato.imoveis!, contrato)}`} />
+      <PageHeader title={`Documento do contrato — ${enderecoImovel(contrato.imoveis!)}`} />
 
       {!gerado ? (
         <div className="grid gap-6 max-w-xl">
