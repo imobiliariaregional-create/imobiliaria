@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { resolverPlaceholders, resolverPlaceholdersAdministracao, somarMeses, substituirPlaceholders } from "@/lib/placeholders";
+import { resolverPlaceholders, resolverPlaceholdersAdministracao, substituirPlaceholders } from "@/lib/placeholders";
+import { addMonthsISO } from "@/lib/format";
 import type { AutorizacaoAdministracao, Contrato, Imovel, Proprietario } from "@/lib/types";
 import type { DadosAdministradora } from "@/lib/administradora";
 
@@ -50,7 +51,7 @@ describe("prorrogação", () => {
     expect(v.prorrogacao_fim).toBe("10/10/2027");
   });
   it("ajusta para o último dia do mês", () => {
-    expect(somarMeses("2026-01-31", 1)).toBe("2026-02-28");
-    expect(somarMeses("2026-11-15", 3)).toBe("2027-02-15");
+    expect(addMonthsISO("2026-01-31", 1)).toBe("2026-02-28");
+    expect(addMonthsISO("2026-11-15", 3)).toBe("2027-02-15");
   });
 });

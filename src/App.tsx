@@ -21,6 +21,7 @@ import { ModelosContratoListPage } from "@/pages/modelosContrato/List";
 import { NovoModeloContratoPage } from "@/pages/modelosContrato/New";
 import { EditarModeloContratoPage } from "@/pages/modelosContrato/Edit";
 import { PagamentosListPage } from "@/pages/pagamentos/List";
+import { RecibosListPage } from "@/pages/recibos/List";
 import { PrestacaoContasListPage } from "@/pages/prestacaoContas/List";
 import { ContasConsumoListPage } from "@/pages/contasConsumo/List";
 import { NotasFiscaisListPage } from "@/pages/notasFiscais/List";
@@ -80,6 +81,7 @@ export function App() {
             <Route path="/modelos-contrato/:id" element={<EditarModeloContratoPage />} />
 
             <Route path="/pagamentos" element={<PagamentosListPage />} />
+            <Route path="/recibos" element={<RecibosListPage />} />
             <Route path="/prestacao-contas" element={<PrestacaoContasListPage />} />
             <Route path="/contas-consumo" element={<ContasConsumoListPage />} />
 

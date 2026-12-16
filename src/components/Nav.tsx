@@ -2,7 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import { NavLink } from "react-router-dom";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
-import { Building2, ChevronRight, CircleDollarSign, FileBadge, FileCheck2, FileText, Gauge, House, Landmark, LogOut, ReceiptText, UserRound, UsersRound, X, Zap } from "lucide-react";
+import { Building2, ChevronRight, CircleDollarSign, FileBadge, FileCheck2, FileText, Gauge, House, Landmark, LogOut, Receipt, ReceiptText, UserRound, UsersRound, X, Zap } from "lucide-react";
 
 type NavItem = { href: string; label: string; icon: LucideIcon };
 
@@ -20,6 +20,7 @@ const groups: { label: string; links: NavItem[] }[] = [
   ] },
   { label: "Financeiro", links: [
     { href: "/pagamentos", label: "Pagamentos", icon: CircleDollarSign },
+    { href: "/recibos", label: "Recibos", icon: Receipt },
     { href: "/prestacao-contas", label: "Prestação de contas", icon: Landmark },
     { href: "/contas-consumo", label: "Água e energia", icon: Zap },
     { href: "/notas-fiscais", label: "Notas fiscais", icon: ReceiptText },

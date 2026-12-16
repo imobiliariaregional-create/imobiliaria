@@ -1,5 +1,6 @@
 import { supabase } from "@/lib/supabase";
 import { fetchLetterheadDataUrl } from "@/lib/letterhead";
+import { buscarSerieIgpm, calcularReajusteIgpm, placeholdersReajuste, usaReajusteIgpm } from "@/lib/igpm";
 import { gerarContratoPdfBlob } from "@/lib/exportContrato";
 import { resolverPlaceholders, resolverPlaceholdersAdministracao, substituirPlaceholders } from "@/lib/placeholders";
 import {
@@ -59,6 +60,13 @@ export async function resolverAditivoContrato(contrato: Contrato, conteudoModelo
 
   const valores = resolverPlaceholders({ contrato, imovel, proprietario, pessoa, administradora, autorizacao });
   delete valores.numero_aditivo;
+  if (usaReajusteIgpm(conteudoModelo)) {
+    // O reajuste vale a partir do início da prorrogação (fim da vigência atual).
+    const inicio = contrato.vigencia_final ?? contrato.data_inicio;
+    if (!inicio || contrato.valor_aluguel == null) throw new Error("O contrato precisa ter vigência e valor do aluguel para calcular o reajuste pelo IGP-M.");
+    const serie = await buscarSerieIgpm(inicio);
+    Object.assign(valores, placeholdersReajuste(calcularReajusteIgpm(serie, inicio, Number(contrato.valor_aluguel))));
+  }
   return substituirPlaceholders(conteudoModelo, valores);
 }
 

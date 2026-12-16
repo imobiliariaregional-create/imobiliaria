@@ -1,5 +1,6 @@
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
+import { MARCADOR_QUEBRA_PAGINA } from "@/lib/recibos";
 import {
   Document,
   Packer,
@@ -176,6 +177,11 @@ interface ResultadoLayoutPdf {
   linhasUltimaPagina: number;
 }
 
+/** Parágrafo só com o marcador de quebra de página (usado para gerar vários recibos num PDF). */
+function ehQuebraDePagina(block: ContentBlock) {
+  return block.type !== "table" && block.runs.map((r) => r.text).join("").trim() === MARCADOR_QUEBRA_PAGINA;
+}
+
 function criarDocumentoPDF(
   conteudo: string,
   opts: { letterheadDataUrl?: string | null; cabecalho?: CabecalhoDocumento },
@@ -302,7 +308,11 @@ function criarDocumentoPDF(
   const blocks: ContentBlock[] = parseClauseHtml(conteudo);
   for (const block of blocks) {
     if (block.type === "table") desenharTabela(block);
-    else desenharParagrafo(block);
+    else if (ehQuebraDePagina(block)) {
+      doc.addPage();
+      y = drawPageChrome();
+      linhasReaisUltimaPagina = 0;
+    } else desenharParagrafo(block);
   }
 
   return { doc, paginas: doc.getNumberOfPages(), linhasUltimaPagina: linhasReaisUltimaPagina };

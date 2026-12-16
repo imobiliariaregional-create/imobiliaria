@@ -1,0 +1,29 @@
+import { describe, expect, it } from "vitest";
+import { calcularReajusteIgpm, placeholdersReajuste, type PontoIgpm } from "@/lib/igpm";
+
+// Série real do Banco Central (set/2025 a nov/2026).
+const serie: PontoIgpm[] = [
+  ["09/2025", "0.42"], ["10/2025", "-0.36"], ["11/2025", "0.27"], ["12/2025", "-0.01"], ["01/2026", "0.41"],
+  ["02/2026", "-0.73"], ["03/2026", "0.52"], ["04/2026", "2.73"], ["05/2026", "0.84"], ["06/2026", "-0.50"],
+  ["07/2026", "-1.16"], ["08/2026", "-0.22"], ["09/2026", "1.57"], ["10/2026", "1.47"], ["11/2026", "1.24"],
+].map(([m, valor]) => ({ data: `01/${m}`, valor }));
+
+describe("reajuste pelo IGP-M", () => {
+  it("acumula os 12 meses anteriores ao início da prorrogação", () => {
+    const r = calcularReajusteIgpm(serie, "2026-10-10", 700);
+    expect(r.periodo).toBe("outubro/2025 a setembro/2026");
+    const esperado = [-0.36, 0.27, -0.01, 0.41, -0.73, 0.52, 2.73, 0.84, -0.5, -1.16, -0.22, 1.57].reduce((f, v) => f * (1 + v / 100), 1);
+    expect(r.acumulado).toBeCloseTo((esperado - 1) * 100, 2);
+    expect(r.valorReajustado).toBeCloseTo(700 * (1 + r.acumulado / 100), 2);
+    expect(placeholdersReajuste(r).texto_reajuste_igpm).toContain("passando a ser de");
+  });
+  it("não reduz o aluguel quando o acumulado é negativo", () => {
+    const negativa = serie.map((p) => ({ ...p, valor: "-0.5" }));
+    const r = calcularReajusteIgpm(negativa, "2026-10-10", 700);
+    expect(r.valorReajustado).toBe(700);
+    expect(placeholdersReajuste(r).texto_reajuste_igpm).toContain("sem redução");
+  });
+  it("avisa quando faltam meses publicados", () => {
+    expect(() => calcularReajusteIgpm(serie, "2026-03-10", 700)).toThrow(/não está disponível/);
+  });
+});
