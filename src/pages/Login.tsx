@@ -94,6 +94,11 @@ export function LoginPage() {
           <div className="mt-4 flex justify-center">
             <SeloAsaas />
           </div>
+          <p className="mt-3 text-center text-xs text-slate-400">
+            <a href={`${import.meta.env.BASE_URL}termos.html`} className="underline hover:text-slate-600">Termos de Uso</a>
+            {" · "}
+            <a href={`${import.meta.env.BASE_URL}privacidade.html`} className="underline hover:text-slate-600">Política de Privacidade</a>
+          </p>
         </div>
       </section>
     </div>
