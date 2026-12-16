@@ -55,15 +55,28 @@ export async function pedirPermissaoAvisos() {
 }
 
 async function mostrarAviso(titulo: string, corpo: string) {
-  const opcoes: NotificationOptions = {
+  // renotify: com a mesma tag, o Windows só mostra o balão de novo se isso estiver ligado
+  // (sem ele, o aviso novo substitui o anterior em silêncio na central de notificações).
+  const opcoes = {
     body: corpo,
     tag: "pendencias-imobiliaria",
+    renotify: true,
+    requireInteraction: true,
     icon: `${import.meta.env.BASE_URL}icons/icon-192.png`,
     data: { url: "./#/dashboard" },
-  };
-  const registro = await navigator.serviceWorker.getRegistration(import.meta.env.BASE_URL);
-  if (registro) await registro.showNotification(titulo, opcoes);
-  else new Notification(titulo, opcoes);
+  } as NotificationOptions;
+  const registro = await navigator.serviceWorker.getRegistration(import.meta.env.BASE_URL).catch(() => undefined);
+  if (registro) {
+    try {
+      await registro.showNotification(titulo, opcoes);
+      return "service worker";
+    } catch {
+      // cai para o aviso direto da página
+    }
+  }
+  const aviso = new Notification(titulo, opcoes);
+  aviso.onclick = () => { window.focus(); window.location.hash = "#/dashboard"; aviso.close(); };
+  return "página";
 }
 
 /**
@@ -71,24 +84,25 @@ async function mostrarAviso(titulo: string, corpo: string) {
  * Com forcar, mostra mesmo sem mudança (usado no "Testar aviso").
  */
 export async function verificarPendencias(forcar = false, aoAbrir = false) {
-  if (permissaoAvisos() !== "granted") return;
+  if (permissaoAvisos() !== "granted") throw new Error("O navegador não deu permissão para avisos neste site.");
   const linhas = resumoPendencias(await carregarPendencias());
   if (linhas.length === 0) {
     localStorage.removeItem(CHAVE_ULTIMO_AVISO);
     if (forcar) await mostrarAviso("Imobiliária Regional", "Nenhuma pendência no momento.");
-    return;
+    return linhas;
   }
   const chave = linhas.join("|");
   // Ao abrir o sistema o aviso sempre aparece; nas conferências de 2 em 2 horas, só se mudou.
   if (!forcar && !aoAbrir && localStorage.getItem(CHAVE_ULTIMO_AVISO) === chave) return;
   localStorage.setItem(CHAVE_ULTIMO_AVISO, chave);
   await mostrarAviso("Pendências da Imobiliária Regional", linhas.join("\n"));
+  return linhas;
 }
 
 /** Liga a verificação ao abrir o sistema e a cada 2 horas. Devolve a função que desliga. */
 export function iniciarVerificacaoPeriodica() {
-  const executar = () => { verificarPendencias().catch(() => undefined); };
-  const primeiro = window.setTimeout(() => { verificarPendencias(false, true).catch(() => undefined); }, 5000);
+  const executar = () => { if (permissaoAvisos() === "granted") verificarPendencias().catch(() => undefined); };
+  const primeiro = window.setTimeout(() => { if (permissaoAvisos() === "granted") verificarPendencias(false, true).catch(() => undefined); }, 5000);
   const intervalo = window.setInterval(executar, INTERVALO_MS);
   return () => { window.clearTimeout(primeiro); window.clearInterval(intervalo); };
 }
