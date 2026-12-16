@@ -22,6 +22,7 @@ import {
   TextWrappingType,
   TextWrappingSide,
   PageBreak,
+  PageOrientation,
 } from "docx";
 import { parseClauseHtml, runsToPlainText, type Align, type ContentBlock, type ParagraphBlock, type TableBlock, type TableCell as ClauseTableCell, type TextRun } from "@/lib/richText";
 import { linhasCabecalho, type CabecalhoDocumento } from "@/lib/contratoDocumento";
@@ -72,6 +73,15 @@ interface NivelAjustePdf {
   margemBaixo: number;
   margemEsquerda: number;
   margemDireita: number;
+}
+
+export type Orientacao = "retrato" | "paisagem";
+
+export interface OpcoesDocumento {
+  letterheadDataUrl?: string | null;
+  cabecalho?: CabecalhoDocumento;
+  /** Paisagem: o papel timbrado precisa vir já convertido por timbradoParaPaisagem. */
+  orientacao?: Orientacao;
 }
 
 const NIVEIS_AJUSTE_PDF: NivelAjustePdf[] = [
@@ -185,7 +195,7 @@ function ehQuebraDePagina(block: ContentBlock) {
 
 function criarDocumentoPDF(
   conteudo: string,
-  opts: { letterheadDataUrl?: string | null; cabecalho?: CabecalhoDocumento },
+  opts: OpcoesDocumento,
   nivel = 0
 ): ResultadoLayoutPdf {
   const ajuste = NIVEIS_AJUSTE_PDF[nivel];
@@ -194,7 +204,7 @@ function criarDocumentoPDF(
   const marginBottom = ajuste.margemBaixo;
   const marginRight = ajuste.margemDireita;
 
-  const doc = new jsPDF({ unit: "mm", format: "a4" });
+  const doc = new jsPDF({ unit: "mm", format: "a4", orientation: opts.orientacao === "paisagem" ? "landscape" : "portrait" });
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
   const contentWidth = pageWidth - marginLeft - marginRight;
@@ -260,14 +270,16 @@ function criarDocumentoPDF(
 
   function desenharTabela(block: TableBlock) {
     let paginasAntes = doc.getNumberOfPages();
+    // Tabelas largas (relatórios) usam letra e margem interna menores para caber na página.
+    const compacta = Math.max(...block.rows.map((row) => row.length)) > 5;
     autoTable(doc, {
       startY: y,
       margin: { left: marginLeft, right: marginRight, bottom: marginBottom, top: topoConteudoPadrao },
       body: block.rows.map((row) => row.map((celula) => runsToPlainText(celula.runs))),
       theme: "grid",
       styles: {
-        fontSize: 9,
-        cellPadding: { top: 3, right: 3.5, bottom: 3, left: 3.5 },
+        fontSize: compacta ? 8 : 9,
+        cellPadding: compacta ? { top: 2, right: 1.2, bottom: 2, left: 1.2 } : { top: 3, right: 3.5, bottom: 3, left: 3.5 },
         lineColor: [148, 163, 184],
         lineWidth: 0.2,
         textColor: COR_TEXTO_PADRAO,
@@ -326,7 +338,7 @@ function criarDocumentoPDF(
  */
 function gerarPdfComAjusteDeOrfa(
   conteudo: string,
-  opts: { letterheadDataUrl?: string | null; cabecalho?: CabecalhoDocumento }
+  opts: OpcoesDocumento
 ): jsPDF {
   const tentativas: ResultadoLayoutPdf[] = [];
   for (let nivel = 0; nivel < NIVEIS_AJUSTE_PDF.length; nivel++) {
@@ -348,7 +360,7 @@ export function exportContratoPDF(
 
 export function gerarContratoPdfBlob(
   conteudo: string,
-  opts: { letterheadDataUrl?: string | null; cabecalho?: CabecalhoDocumento }
+  opts: OpcoesDocumento
 ): Blob {
   return gerarPdfComAjusteDeOrfa(conteudo, opts).output("blob");
 }
@@ -356,19 +368,62 @@ export function gerarContratoPdfBlob(
 /** Gera o mesmo PDF em base64 (sem disparar download) — usado para enviar para assinatura digital. */
 export function gerarContratoPdfBase64(
   conteudo: string,
-  opts: { letterheadDataUrl?: string | null; cabecalho?: CabecalhoDocumento }
+  opts: OpcoesDocumento
 ): string {
   const doc = gerarPdfComAjusteDeOrfa(conteudo, opts);
   const dataUri = doc.output("datauristring");
   return dataUri.slice(dataUri.indexOf(",") + 1);
 }
 
-async function letterheadImageRun(letterheadDataUrl: string): Promise<ImageRun> {
+/**
+ * O papel timbrado é uma imagem em pé (A4 retrato). Para a paisagem, aproveita só a faixa de
+ * cima e a de baixo (o que fica fora das margens do texto), no mesmo tamanho, centralizadas, e
+ * prolonga a borda de cada faixa até as laterais — sem esticar nem deformar o logo.
+ */
+export async function timbradoParaPaisagem(dataUrl: string): Promise<string> {
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error("Não foi possível ler o papel timbrado."));
+    el.src = dataUrl;
+  });
+  const W = img.naturalWidth;
+  const H = img.naturalHeight;
+  const pxPorMm = W / 210;
+  const largura = Math.round(297 * pxPorMm);
+  const altura = Math.round(210 * pxPorMm);
+  const faixaTopo = Math.min(Math.round((NIVEIS_AJUSTE_PDF[0].margemTopo - 2) * pxPorMm), Math.round(H * 0.3));
+  const faixaBaixo = Math.min(Math.round((NIVEIS_AJUSTE_PDF[0].margemBaixo - 2) * pxPorMm), Math.round(H * 0.2));
+  const deslocamento = Math.round((largura - W) / 2);
+
+  const canvas = document.createElement("canvas");
+  canvas.width = largura;
+  canvas.height = altura;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return dataUrl;
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, largura, altura);
+
+  const faixas = [
+    { origemY: 0, alturaFaixa: faixaTopo, destinoY: 0 },
+    { origemY: H - faixaBaixo, alturaFaixa: faixaBaixo, destinoY: altura - faixaBaixo },
+  ];
+  for (const { origemY, alturaFaixa, destinoY } of faixas) {
+    if (alturaFaixa <= 0) continue;
+    ctx.drawImage(img, 0, origemY, W, alturaFaixa, deslocamento, destinoY, W, alturaFaixa);
+    // Prolonga a primeira e a última coluna de pixels até as bordas da página.
+    ctx.drawImage(img, 0, origemY, 1, alturaFaixa, 0, destinoY, deslocamento, alturaFaixa);
+    ctx.drawImage(img, W - 1, origemY, 1, alturaFaixa, deslocamento + W, destinoY, largura - deslocamento - W, alturaFaixa);
+  }
+  return canvas.toDataURL("image/png");
+}
+
+async function letterheadImageRun(letterheadDataUrl: string, paisagem = false): Promise<ImageRun> {
   const base64 = letterheadDataUrl.slice(letterheadDataUrl.indexOf(",") + 1);
   return new ImageRun({
     type: "png",
     data: base64,
-    transformation: { width: PAGE_W_PX, height: PAGE_H_PX },
+    transformation: paisagem ? { width: PAGE_H_PX, height: PAGE_W_PX } : { width: PAGE_W_PX, height: PAGE_H_PX },
     floating: {
       horizontalPosition: { relative: HorizontalPositionRelativeFrom.PAGE, align: HorizontalPositionAlign.CENTER },
       verticalPosition: { relative: VerticalPositionRelativeFrom.PAGE, align: VerticalPositionAlign.TOP },
@@ -473,7 +528,7 @@ export async function exportContratoDocx(
 
 export async function gerarContratoDocxBlob(
   conteudo: string,
-  opts: { letterheadDataUrl?: string | null; cabecalho?: CabecalhoDocumento }
+  opts: OpcoesDocumento
 ) {
   const children: (Paragraph | Table)[] = [];
 
@@ -500,7 +555,7 @@ export async function gerarContratoDocxBlob(
 
   const headerChildren: Paragraph[] = [];
   if (opts.letterheadDataUrl) {
-    headerChildren.push(new Paragraph({ children: [await letterheadImageRun(opts.letterheadDataUrl)] }));
+    headerChildren.push(new Paragraph({ children: [await letterheadImageRun(opts.letterheadDataUrl, opts.orientacao === "paisagem")] }));
   }
   if (opts.cabecalho) {
     for (const linha of linhasCabecalho(opts.cabecalho)) {
@@ -515,6 +570,7 @@ export async function gerarContratoDocxBlob(
         headers: header ? { default: header } : undefined,
         properties: {
           page: {
+            ...(opts.orientacao === "paisagem" ? { size: { orientation: PageOrientation.LANDSCAPE } } : {}),
             margin: { top: MARGIN_TOP_TWIP, bottom: MARGIN_BOTTOM_TWIP, left: MARGIN_LEFT_TWIP, right: MARGIN_RIGHT_TWIP },
           },
         },

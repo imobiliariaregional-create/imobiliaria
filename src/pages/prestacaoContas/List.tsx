@@ -3,7 +3,11 @@ import { Link } from "react-router-dom";
 import { supabase } from "@/lib/supabase";
 import { PageHeader, Card, Table, Th, Td, EmptyState, Badge, Button, Field, Select, Input, LoadingState, TableToolbar } from "@/components/ui";
 import { SeloAsaas } from "@/components/SeloAsaas";
-import { formatBRL, formatMonth, todayISO } from "@/lib/format";
+import { firstDayOfMonthISO, formatBRL, formatDate, formatMonth, lastDayOfMonthISO, todayISO } from "@/lib/format";
+import { buscarDadosAdministradora } from "@/lib/administradora";
+import { gerarPdfDocumento, gerarWordDocumento, type FormatoDownload } from "@/lib/documentosModelo";
+import { downloadBlob, type Orientacao } from "@/lib/exportContrato";
+import { montarRelatorioPrestacaoHtml } from "@/lib/prestacaoContas";
 import type { Proprietario, PagamentoMensal } from "@/lib/types";
 import { useAuth } from "@/lib/auth";
 import { normalizeSearch } from "@/lib/forms";
@@ -21,15 +25,16 @@ const TRANSFER_LABEL: Record<string, string> = {
   sem_credencial: "saque manual (subconta sem chave guardada)",
 };
 
-function mesAtualISO() {
-  return todayISO().slice(0, 7);
-}
 
 export function PrestacaoContasListPage() {
   const { papel } = useAuth();
   const [proprietarios, setProprietarios] = useState<Proprietario[]>([]);
   const [proprietarioId, setProprietarioId] = useState<string>("");
-  const [mes, setMes] = useState<string>(mesAtualISO());
+  // Período pelo vencimento do aluguel; por padrão, do primeiro ao último dia do mês atual.
+  const [de, setDe] = useState<string>(firstDayOfMonthISO());
+  const [ate, setAte] = useState<string>(lastDayOfMonthISO());
+  const [exportando, setExportando] = useState<FormatoDownload | null>(null);
+  const [orientacao, setOrientacao] = useState<Orientacao>("paisagem");
   const [linhas, setLinhas] = useState<PagamentoMensal[] | null>(null);
   const [search, setSearch] = useState("");
   const [tipo, setTipo] = useState("");
@@ -54,16 +59,18 @@ export function PrestacaoContasListPage() {
   }, []);
 
   async function reload() {
-    if (!proprietarioId) return;
+    if (!proprietarioId || !de || !ate) return;
+    if (de > ate) { setLinhas([]); return; }
     setLinhas(null);
     const { data, error } = await supabase
       .from("pagamentos_mensais")
       .select("*, contratos!inner(*, pessoas(*), imoveis!inner(*, proprietarios!inner(*)))")
-      .eq("mes_referencia", `${mes}-01`)
+      .gte("data_vencimento", de)
+      .lte("data_vencimento", ate)
       .eq("contratos.tipo", "administracao")
       .eq("contratos.recebimento_aluguel", "imobiliaria")
       .eq("contratos.imoveis.proprietario_id", proprietarioId)
-      .order("created_at", { ascending: true })
+      .order("data_vencimento", { ascending: true })
       .returns<PagamentoMensal[]>();
     if (error) {
       alert(error.message);
@@ -76,7 +83,23 @@ export function PrestacaoContasListPage() {
   useEffect(() => {
     reload();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [proprietarioId, mes]);
+  }, [proprietarioId, de, ate]);
+
+  async function exportar(formato: FormatoDownload) {
+    const proprietario = proprietarios.find((p) => p.id === proprietarioId);
+    if (!proprietario) return;
+    setExportando(formato);
+    try {
+      const administradora = await buscarDadosAdministradora().catch(() => null);
+      const html = montarRelatorioPrestacaoHtml({ proprietario, pagamentos: filtered, de, ate, administradora });
+      const blob = formato === "docx" ? await gerarWordDocumento(html, undefined, orientacao) : await gerarPdfDocumento(html, undefined, orientacao);
+      downloadBlob(blob, `PRESTACAO DE CONTAS - ${proprietario.nome} - ${de} a ${ate}.${formato}`);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Erro ao exportar o relatório.");
+    } finally {
+      setExportando(null);
+    }
+  }
 
   async function handleTransferir(p: PagamentoMensal) {
     setTransferindoId(p.id);
@@ -121,7 +144,7 @@ export function PrestacaoContasListPage() {
         <SeloAsaas />
       </div>
       <Card className="p-4 mb-6">
-        <div className="grid max-w-lg grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,2fr)_1fr_1fr_auto] sm:items-end">
           <Field label="Proprietário" htmlFor="proprietario">
             <Select id="proprietario" value={proprietarioId} onChange={(e) => setProprietarioId(e.target.value)}>
               {proprietarios.map((p) => (
@@ -131,9 +154,23 @@ export function PrestacaoContasListPage() {
               ))}
             </Select>
           </Field>
-          <Field label="Mês" htmlFor="mes">
-            <Input id="mes" type="month" value={mes} onChange={(e) => setMes(e.target.value)} />
+          <Field label="Vencimento de" htmlFor="periodo_de">
+            <Input id="periodo_de" type="date" value={de} max={ate || undefined} onChange={(e) => setDe(e.target.value)} />
           </Field>
+          <Field label="até" htmlFor="periodo_ate">
+            <Input id="periodo_ate" type="date" value={ate} min={de || undefined} onChange={(e) => setAte(e.target.value)} />
+          </Field>
+          <Button type="button" variant="secondary" onClick={() => { setDe(firstDayOfMonthISO()); setAte(lastDayOfMonthISO()); }}>Mês atual</Button>
+        </div>
+        {de > ate && <p className="mt-2 text-sm text-red-600">A data inicial está depois da final.</p>}
+        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4">
+          <span className="text-sm text-slate-500">Exportar relatório do período (com os filtros da tabela):</span>
+          <Select aria-label="Orientação do papel" className="w-auto" value={orientacao} onChange={(e) => setOrientacao(e.target.value as Orientacao)}>
+            <option value="paisagem">Papel deitado (paisagem)</option>
+            <option value="retrato">Papel em pé (retrato)</option>
+          </Select>
+          <Button type="button" disabled={!linhas?.length || exportando !== null} onClick={() => exportar("pdf")}>{exportando === "pdf" ? "Gerando..." : "Exportar PDF"}</Button>
+          <Button type="button" variant="secondary" disabled={!linhas?.length || exportando !== null} onClick={() => exportar("docx")}>{exportando === "docx" ? "Gerando..." : "Exportar Word"}</Button>
         </div>
       </Card>
 
@@ -164,6 +201,7 @@ export function PrestacaoContasListPage() {
                 <tr>
                   <Th>Imóvel</Th>
                   <Th>Locatário</Th>
+                  <Th>Referência</Th>
                   <Th>Aluguel do inquilino</Th>
                   <Th>Bruto</Th>
                   <Th>Comissão</Th>
@@ -186,6 +224,7 @@ export function PrestacaoContasListPage() {
                         </Link>
                       </Td>
                       <Td>{p.contratos?.pessoas?.nome ?? "-"}</Td>
+                      <Td>{formatMonth(p.mes_referencia)}<span className="block text-xs text-slate-500">vence {formatDate(p.data_vencimento)}</span></Td>
                       <Td>
                         <Badge color={p.status === "pago" ? "green" : "yellow"}>{p.status}</Badge>
                       </Td>
@@ -244,7 +283,7 @@ export function PrestacaoContasListPage() {
           </Card>
         </>
       ) : (
-        <EmptyState message={(linhas?.length ?? 0) > 0 ? "Nenhum lançamento corresponde aos filtros." : `Nenhum imóvel de administração com pagamento gerado para ${formatMonth(mes)}.`} />
+        <EmptyState message={(linhas?.length ?? 0) > 0 ? "Nenhum lançamento corresponde aos filtros." : `Nenhum aluguel de administração com vencimento entre ${formatDate(de)} e ${formatDate(ate)}.`} />
       )}
     </div>
   );

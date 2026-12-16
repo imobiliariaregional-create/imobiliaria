@@ -2,7 +2,7 @@ import { exigirCadastrosCompletos } from "@/lib/cadastro";
 import { supabase } from "@/lib/supabase";
 import { fetchLetterheadDataUrl } from "@/lib/letterhead";
 import { buscarSerieIgpm, calcularReajusteIgpm, placeholdersReajuste, usaReajusteIgpm } from "@/lib/igpm";
-import { gerarContratoDocxBlob, gerarContratoPdfBlob } from "@/lib/exportContrato";
+import { gerarContratoDocxBlob, gerarContratoPdfBlob, timbradoParaPaisagem, type Orientacao } from "@/lib/exportContrato";
 import { resolverPlaceholders, resolverPlaceholdersAdministracao, substituirPlaceholders } from "@/lib/placeholders";
 import {
   buscarAutorizacaoDoImovel,
@@ -17,16 +17,22 @@ import type { CabecalhoDocumento } from "@/lib/contratoDocumento";
 
 export type FormatoDownload = "pdf" | "docx";
 
+/** Papel timbrado já preparado para a orientação pedida. */
+async function timbradoNaOrientacao(orientacao: Orientacao) {
+  const timbrado = await fetchLetterheadDataUrl();
+  return timbrado && orientacao === "paisagem" ? timbradoParaPaisagem(timbrado) : timbrado;
+}
+
 /** Word (.docx) com o papel timbrado, igual ao "Exportar Word" do documento do contrato. */
-export async function gerarWordDocumento(conteudo: string, cabecalho?: CabecalhoDocumento): Promise<Blob> {
-  const letterheadDataUrl = await fetchLetterheadDataUrl();
-  return gerarContratoDocxBlob(conteudo, { letterheadDataUrl, cabecalho });
+export async function gerarWordDocumento(conteudo: string, cabecalho?: CabecalhoDocumento, orientacao: Orientacao = "retrato"): Promise<Blob> {
+  const letterheadDataUrl = await timbradoNaOrientacao(orientacao);
+  return gerarContratoDocxBlob(conteudo, { letterheadDataUrl, cabecalho, orientacao });
 }
 
 /** PDF com o papel timbrado, igual ao "Exportar PDF" do documento do contrato. */
-export async function gerarPdfDocumento(conteudo: string, cabecalho?: CabecalhoDocumento): Promise<Blob> {
-  const letterheadDataUrl = await fetchLetterheadDataUrl();
-  return gerarContratoPdfBlob(conteudo, { letterheadDataUrl, cabecalho });
+export async function gerarPdfDocumento(conteudo: string, cabecalho?: CabecalhoDocumento, orientacao: Orientacao = "retrato"): Promise<Blob> {
+  const letterheadDataUrl = await timbradoNaOrientacao(orientacao);
+  return gerarContratoPdfBlob(conteudo, { letterheadDataUrl, cabecalho, orientacao });
 }
 
 async function administradoraParaModelo(conteudoModelo: string): Promise<DadosAdministradora | null> {
