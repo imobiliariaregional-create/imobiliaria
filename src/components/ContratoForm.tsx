@@ -201,7 +201,7 @@ export function ContratoForm({
           </Field>
           {tipo !== "venda" && (
             <Field label="Duração total (meses)" htmlFor="duracao_meses">
-              <Input id="duracao_meses" name="duracao_meses" type="number" min={1} max={60} required value={duracaoMeses} onChange={(event) => setDuracaoMeses(event.target.value)} />
+              <Input id="duracao_meses" name="duracao_meses" type="number" min={1} max={mode === "edit" ? 240 : 60} required value={duracaoMeses} onChange={(event) => setDuracaoMeses(event.target.value)} />
             </Field>
           )}
         </div>

@@ -1,9 +1,10 @@
 import { FormEvent, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { supabase } from "@/lib/supabase";
-import { PageHeader, Card, Button, Field, Select, Input, Badge, Textarea, LoadingState } from "@/components/ui";
+import { PageHeader, Card, Button, Field, Select, Input, Badge, Textarea, LoadingState, ErrorState } from "@/components/ui";
+import { Modal } from "@/components/Modal";
 import { ContratoForm, type ContratoPayload } from "@/components/ContratoForm";
-import { formatBRL, formatDate, formatMonth, todayISO, addDaysISO, diffDiasISO } from "@/lib/format";
+import { formatBRL, formatDate, formatMonth, todayISO, addDaysISO, addMonthsISO, diffDiasISO } from "@/lib/format";
 import { enderecoImovel, imovelLabel, mapaContratosAtivosPorImovel } from "@/lib/imovelLabel";
 import type { AditivoContratual, Contrato, Imovel, Pessoa, PagamentoMensal, LaudoVistoria, NotaFiscal, TipoAditivo } from "@/lib/types";
 import { confirmDeletion } from "@/lib/actions";
@@ -11,11 +12,27 @@ import { useAuth } from "@/lib/auth";
 import { upperOrNull, useFormDraft } from "@/lib/forms";
 import { deleteDriveFile, downloadDriveFile, uploadDriveFile } from "@/lib/googleDrive";
 import { GerarDocumentoModal } from "@/components/GerarDocumentoModal";
+import { buscarSerieIgpm, calcularReajusteIgpm, formatarPercentual, usaReajusteIgpm } from "@/lib/igpm";
 import { buscarModelosAtivos } from "@/lib/administradora";
 import { gerarPdfDocumento, gerarWordDocumento, type FormatoDownload, resolverAditivoContrato } from "@/lib/documentosModelo";
 import { substituirPlaceholders } from "@/lib/placeholders";
 import { downloadBlob } from "@/lib/exportContrato";
 import type { ModeloContrato } from "@/lib/types";
+
+/** Modelo de aditivo de renovação: usa as datas da prorrogação. */
+function ehModeloRenovacao(conteudoModelo: string) {
+  return /#prorrogacao_/.test(conteudoModelo);
+}
+
+function mesesValidos(valor: string) {
+  const n = Math.round(Number(valor));
+  return Number.isFinite(n) && n >= 1 && n <= 60 ? n : 12;
+}
+
+async function valorReajustadoIgpm(contrato: Contrato) {
+  const inicio = contrato.vigencia_final ?? contrato.data_inicio;
+  return calcularReajusteIgpm(await buscarSerieIgpm(inicio), inicio, Number(contrato.valor_aluguel ?? 0)).valorReajustado;
+}
 
 const tipoLabel: Record<string, string> = {
   aluguel: "Aluguel",
@@ -39,6 +56,9 @@ export function ContratoDetailPage() {
   const laudoDraft = useFormDraft(`laudo:${id ?? "novo"}`);
   const aditivoDraft = useFormDraft(`aditivo:${id ?? "novo"}`);
   const [modalAditivo, setModalAditivo] = useState(false);
+  const [mesesProrrogacao, setMesesProrrogacao] = useState("12");
+  const [modalRenovar, setModalRenovar] = useState(false);
+  const [renovacao, setRenovacao] = useState({ meses: "12", valor: "", info: "", erro: "", pendente: false });
 
   async function reload() {
     const [contratoRes, pagamentosRes, laudosRes, notasRes, pessoasRes, aditivosRes] = await Promise.all([
@@ -234,6 +254,10 @@ export function ContratoDetailPage() {
   /** Cria o aditivo (o banco dá o número), troca #numero_aditivo, salva o PDF e baixa. */
   async function salvarAditivoGerado(conteudoFinal: string, modelo: ModeloContrato, formato: FormatoDownload) {
     if (!contrato) return;
+    const renovacaoDoAditivo = ehModeloRenovacao(modelo.conteudo);
+    const meses = mesesValidos(mesesProrrogacao);
+    // Calcula o aluguel reajustado antes de criar o aditivo, para não sobrar aditivo sem prorrogação.
+    const valorRenovado = renovacaoDoAditivo && usaReajusteIgpm(modelo.conteudo) ? await valorReajustadoIgpm(contrato) : null;
     const tipo: TipoAditivo = /RENOVA|PRORROGA/i.test(modelo.nome) ? "prazo" : "clausulas";
     const { data: criado, error } = await supabase
       .from("aditivos_contratuais")
@@ -263,6 +287,40 @@ export function ContratoDetailPage() {
       await reload();
       throw new Error(`O aditivo ${numero} foi criado, mas o PDF não foi salvo: ${err instanceof Error ? err.message : "erro desconhecido"}. Exclua o aditivo e gere de novo, ou anexe o arquivo manualmente.`);
     }
+    if (renovacaoDoAditivo) {
+      const { error: erroRenovar } = await supabase.rpc("renovar_contrato", { p_contrato_id: id, p_meses: meses, p_valor_aluguel: valorRenovado });
+      await reload();
+      if (erroRenovar) throw new Error(`O aditivo ${numero} foi salvo, mas o contrato não foi prorrogado: ${erroRenovar.message}. Use o botão "Renovar contrato".`);
+      return;
+    }
+    await reload();
+  }
+
+  async function abrirRenovar() {
+    if (!contrato) return;
+    setRenovacao({ meses: "12", valor: contrato.valor_aluguel != null ? String(contrato.valor_aluguel) : "", info: "", erro: "", pendente: false });
+    setModalRenovar(true);
+  }
+
+  async function calcularIgpmRenovacao() {
+    if (!contrato) return;
+    setRenovacao((r) => ({ ...r, pendente: true, erro: "", info: "" }));
+    try {
+      const inicio = contrato.vigencia_final ?? contrato.data_inicio;
+      const r = calcularReajusteIgpm(await buscarSerieIgpm(inicio), inicio, Number(contrato.valor_aluguel ?? 0));
+      setRenovacao((atual) => ({ ...atual, pendente: false, valor: String(r.valorReajustado), info: `IGP-M acumulado de ${r.periodo}: ${formatarPercentual(r.acumulado)}${r.acumulado > 0 ? "" : " (sem redução do aluguel)"}.` }));
+    } catch (err) {
+      setRenovacao((atual) => ({ ...atual, pendente: false, erro: err instanceof Error ? err.message : "Erro ao consultar o IGP-M." }));
+    }
+  }
+
+  async function confirmarRenovar() {
+    const valor = renovacao.valor.trim() === "" ? null : Number(renovacao.valor.replace(",", "."));
+    if (valor !== null && !(valor > 0)) { setRenovacao((r) => ({ ...r, erro: "Informe um valor de aluguel válido." })); return; }
+    setRenovacao((r) => ({ ...r, pendente: true, erro: "" }));
+    const { error } = await supabase.rpc("renovar_contrato", { p_contrato_id: id, p_meses: mesesValidos(renovacao.meses), p_valor_aluguel: valor });
+    if (error) { setRenovacao((r) => ({ ...r, pendente: false, erro: error.message })); return; }
+    setModalRenovar(false);
     await reload();
   }
 
@@ -328,19 +386,48 @@ export function ContratoDetailPage() {
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-medium text-slate-900">Aditivos contratuais</h2>
           {(papel === "admin" || papel === "corretor") && (
-            <Button type="button" variant="secondary" onClick={() => setModalAditivo(true)}>Gerar aditivo pelo modelo</Button>
+            <div className="flex flex-wrap gap-2">
+              {contrato.tipo !== "venda" && <Button type="button" variant="secondary" onClick={abrirRenovar} title="Prorroga o contrato sem gerar documento (por exemplo, quando o aditivo já foi feito)">Renovar contrato</Button>}
+              <Button type="button" variant="secondary" onClick={() => setModalAditivo(true)}>Gerar aditivo pelo modelo</Button>
+            </div>
           )}
         </div>
         <GerarDocumentoModal
           open={modalAditivo}
           titulo="Gerar aditivo pelo modelo"
-          aviso={<>O aditivo usa os dados atuais deste contrato. Na <b>renovação</b>, atualize antes, no formulário acima, a data de início, a duração e o valor do novo período. O número do aditivo (#numero_aditivo) é preenchido ao salvar.</>}
+          aviso={<div className="space-y-2">
+            <p>O aditivo usa os dados atuais deste contrato. O número do aditivo (#numero_aditivo) é preenchido ao salvar.</p>
+            <p>No <b>aditivo de renovação</b>, ao salvar o contrato é prorrogado automaticamente: a vigência passa a ir até o fim da prorrogação, o aluguel passa ao valor reajustado pelo IGP-M e{contrato.tipo === "administracao" ? " as mensalidades dos meses novos são criadas" : " o contrato sai dos avisos de vencido"}.</p>
+            <label className="flex items-center gap-2">Prorrogar por <input type="number" min={1} max={60} value={mesesProrrogacao} onChange={(e) => setMesesProrrogacao(e.target.value)} className="w-20 rounded-lg border border-slate-300 px-2 py-1 text-slate-900" /> meses (só no aditivo de renovação)</label>
+          </div>}
           carregarModelos={() => buscarModelosAtivos("aditivo_contrato", contrato.tipo)}
-          resolver={(conteudoModelo) => resolverAditivoContrato(contrato, conteudoModelo)}
+          resolver={(conteudoModelo) => resolverAditivoContrato(ehModeloRenovacao(conteudoModelo) ? { ...contrato, duracao_meses: mesesValidos(mesesProrrogacao) } : contrato, conteudoModelo)}
           rotuloSalvar="Salvar e baixar PDF"
           onSalvar={salvarAditivoGerado}
           onClose={() => setModalAditivo(false)}
         />
+        <Modal open={modalRenovar} title="Renovar contrato" onClose={() => !renovacao.pendente && setModalRenovar(false)}>
+          <div className="space-y-4">
+            <p className="text-sm text-slate-600">
+              Prorroga a vigência a partir de <b>{formatDate(contrato.vigencia_final)}</b> e aplica o novo aluguel. Use quando o aditivo de renovação já foi feito.
+              {contrato.tipo === "administracao" && " As mensalidades dos meses novos são criadas com o novo valor."}
+            </p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Prorrogar por (meses)" htmlFor="renovar_meses"><Input id="renovar_meses" type="number" min={1} max={60} value={renovacao.meses} onChange={(e) => setRenovacao((r) => ({ ...r, meses: e.target.value }))} /></Field>
+              <Field label="Aluguel a partir da renovação (R$)" htmlFor="renovar_valor"><Input id="renovar_valor" type="number" step="0.01" min={0.01} value={renovacao.valor} onChange={(e) => setRenovacao((r) => ({ ...r, valor: e.target.value }))} /></Field>
+            </div>
+            <p className="text-sm text-slate-500">
+              Novo fim da vigência: <b>{contrato.vigencia_final ? formatDate(addMonthsISO(contrato.vigencia_final, mesesValidos(renovacao.meses))) : "-"}</b>
+            </p>
+            <Button type="button" variant="secondary" disabled={renovacao.pendente} onClick={calcularIgpmRenovacao}>Calcular aluguel pelo IGP-M</Button>
+            {renovacao.info && <p className="text-sm text-brand-800">{renovacao.info}</p>}
+            {renovacao.erro && <ErrorState message={renovacao.erro} />}
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="secondary" disabled={renovacao.pendente} onClick={() => setModalRenovar(false)}>Cancelar</Button>
+              <Button type="button" disabled={renovacao.pendente} onClick={confirmarRenovar}>{renovacao.pendente ? "Salvando..." : "Confirmar renovação"}</Button>
+            </div>
+          </div>
+        </Modal>
         <Card className="p-4">
           {(papel === "admin" || papel === "corretor") && (
             <form ref={aditivoDraft.formRef} onSubmit={handleCriarAditivo} onInput={aditivoDraft.saveDraft} onChange={aditivoDraft.saveDraft} className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
