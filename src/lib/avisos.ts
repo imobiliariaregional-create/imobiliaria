@@ -70,7 +70,7 @@ async function mostrarAviso(titulo: string, corpo: string) {
  * Confere as pendências e mostra o aviso se houver alguma e se mudou desde o último.
  * Com forcar, mostra mesmo sem mudança (usado no "Testar aviso").
  */
-export async function verificarPendencias(forcar = false) {
+export async function verificarPendencias(forcar = false, aoAbrir = false) {
   if (permissaoAvisos() !== "granted") return;
   const linhas = resumoPendencias(await carregarPendencias());
   if (linhas.length === 0) {
@@ -79,7 +79,8 @@ export async function verificarPendencias(forcar = false) {
     return;
   }
   const chave = linhas.join("|");
-  if (!forcar && localStorage.getItem(CHAVE_ULTIMO_AVISO) === chave) return;
+  // Ao abrir o sistema o aviso sempre aparece; nas conferências de 2 em 2 horas, só se mudou.
+  if (!forcar && !aoAbrir && localStorage.getItem(CHAVE_ULTIMO_AVISO) === chave) return;
   localStorage.setItem(CHAVE_ULTIMO_AVISO, chave);
   await mostrarAviso("Pendências da Imobiliária Regional", linhas.join("\n"));
 }
@@ -87,7 +88,7 @@ export async function verificarPendencias(forcar = false) {
 /** Liga a verificação ao abrir o sistema e a cada 2 horas. Devolve a função que desliga. */
 export function iniciarVerificacaoPeriodica() {
   const executar = () => { verificarPendencias().catch(() => undefined); };
-  const primeiro = window.setTimeout(executar, 5000);
+  const primeiro = window.setTimeout(() => { verificarPendencias(false, true).catch(() => undefined); }, 5000);
   const intervalo = window.setInterval(executar, INTERVALO_MS);
   return () => { window.clearTimeout(primeiro); window.clearInterval(intervalo); };
 }
