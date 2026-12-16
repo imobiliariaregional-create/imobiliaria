@@ -17,6 +17,12 @@ describe("reajuste pelo IGP-M", () => {
     expect(r.valorReajustado).toBeCloseTo(700 * (1 + r.acumulado / 100), 2);
     expect(placeholdersReajuste(r).texto_reajuste_igpm).toContain("passando a ser de");
   });
+  it("usa os últimos 12 meses publicados quando o mês anterior ao reajuste ainda não saiu", () => {
+    // Reajuste em janeiro/2027: o IGP-M de dezembro/2026 ainda não existe na série.
+    const r = calcularReajusteIgpm(serie, "2027-01-10", 700);
+    expect(r.periodo).toBe("dezembro/2025 a novembro/2026");
+    expect(r.meses).toHaveLength(12);
+  });
   it("não reduz o aluguel quando o acumulado é negativo", () => {
     const negativa = serie.map((p) => ({ ...p, valor: "-0.5" }));
     const r = calcularReajusteIgpm(negativa, "2026-10-10", 700);
