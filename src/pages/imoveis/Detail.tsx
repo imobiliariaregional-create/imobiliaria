@@ -20,6 +20,8 @@ export function ImovelDetailPage() {
   const [proprietarios, setProprietarios] = useState<Proprietario[]>([]);
   const [contratos, setContratos] = useState<Contrato[]>([]);
   const [contas, setContas] = useState<ContaConsumo[]>([]);
+  const [excluindo, setExcluindo] = useState(false);
+  const [erroExclusao, setErroExclusao] = useState<string | null>(null);
   const contaDraft = useFormDraft(`conta-consumo:${id ?? "novo"}`);
 
   async function reload() {
@@ -57,21 +59,43 @@ export function ImovelDetailPage() {
   }
 
   async function handleDelete() {
-    if (!confirmDeletion("Excluir este imóvel e todos os contratos, pagamentos e laudos vinculados?")) return;
-    const contratoIds = contratos.map((contrato) => contrato.id);
-    const { data: arquivos } = contratoIds.length > 0
-      ? await supabase.from("laudos_vistoria").select("arquivo_url, drive_file_id").in("contrato_id", contratoIds)
-      : { data: [] as { arquivo_url: string | null; drive_file_id: string | null }[] };
-    const { data: documentos } = contratoIds.length > 0
-      ? await supabase.from("contratos_gerados").select("drive_file_id").in("contrato_id", contratoIds).not("drive_file_id", "is", null)
-      : { data: [] as { drive_file_id: string | null }[] };
-    const { error } = await supabase.from("imoveis").delete().eq("id", id);
-    if (error) throw new Error(error.message);
-    const caminhos = (arquivos ?? []).flatMap((item) => item.arquivo_url ? [item.arquivo_url] : []);
-    await Promise.allSettled((arquivos ?? []).filter((item) => item.drive_file_id).map((item) => deleteDriveFile(item.drive_file_id!, "laudo")));
-    await Promise.allSettled((documentos ?? []).filter((item) => item.drive_file_id).map((item) => deleteDriveFile(item.drive_file_id!, "contrato_locacao")));
-    if (caminhos.length > 0) await supabase.storage.from("laudos-vistoria").remove(caminhos);
-    navigate("/imoveis");
+    setErroExclusao(null);
+    // Autorizações de administração que citam o imóvel impedem a exclusão no banco (on delete restrict).
+    const { data: vinculos, error: erroVinculos } = await supabase.from("autorizacao_imoveis").select("autorizacao_id").eq("imovel_id", id);
+    if (erroVinculos) { setErroExclusao(erroVinculos.message); return; }
+    const avisoAutorizacoes = (vinculos ?? []).length > 0
+      ? `\n\nEle também será retirado de ${(vinculos ?? []).length} autorização(ões) de administração (a autorização continua existindo).`
+      : "";
+    if (!confirmDeletion(`Excluir este imóvel e todos os contratos, pagamentos e laudos vinculados?${avisoAutorizacoes}`)) return;
+
+    setExcluindo(true);
+    try {
+      const contratoIds = contratos.map((contrato) => contrato.id);
+      const { data: arquivos } = contratoIds.length > 0
+        ? await supabase.from("laudos_vistoria").select("arquivo_url, drive_file_id").in("contrato_id", contratoIds)
+        : { data: [] as { arquivo_url: string | null; drive_file_id: string | null }[] };
+      const { data: documentos } = contratoIds.length > 0
+        ? await supabase.from("contratos_gerados").select("drive_file_id").in("contrato_id", contratoIds).not("drive_file_id", "is", null)
+        : { data: [] as { drive_file_id: string | null }[] };
+
+      if ((vinculos ?? []).length > 0) {
+        const { error } = await supabase.from("autorizacao_imoveis").delete().eq("imovel_id", id);
+        if (error) throw new Error(`Não foi possível retirar o imóvel das autorizações: ${error.message}`);
+      }
+      const { data: apagados, error } = await supabase.from("imoveis").delete().eq("id", id).select("id");
+      if (error) throw new Error(error.message);
+      if (!apagados || apagados.length === 0) throw new Error("O banco não permitiu excluir o imóvel. Só administradores podem excluir imóveis.");
+
+      const caminhos = (arquivos ?? []).flatMap((item) => item.arquivo_url ? [item.arquivo_url] : []);
+      await Promise.allSettled((arquivos ?? []).filter((item) => item.drive_file_id).map((item) => deleteDriveFile(item.drive_file_id!, "laudo")));
+      await Promise.allSettled((documentos ?? []).filter((item) => item.drive_file_id).map((item) => deleteDriveFile(item.drive_file_id!, "contrato_locacao")));
+      if (caminhos.length > 0) await supabase.storage.from("laudos-vistoria").remove(caminhos);
+      navigate("/imoveis");
+    } catch (e) {
+      setErroExclusao(e instanceof Error ? e.message : "Não foi possível excluir o imóvel.");
+    } finally {
+      setExcluindo(false);
+    }
   }
 
   async function handleCriarConta(e: FormEvent<HTMLFormElement>) {
@@ -139,7 +163,8 @@ export function ImovelDetailPage() {
           <Card className="max-w-2xl p-4 text-sm text-slate-600">Seu perfil possui acesso somente de leitura aos dados do imóvel.</Card>
         )}
         <div className="max-w-2xl mt-4">
-          {papel === "admin" && <Button type="button" variant="danger" onClick={handleDelete}>Excluir imóvel</Button>}
+          {papel === "admin" && <Button type="button" variant="danger" onClick={handleDelete} disabled={excluindo}>{excluindo ? "Excluindo..." : "Excluir imóvel"}</Button>}
+          {erroExclusao && <p className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">Não foi possível excluir: {erroExclusao}</p>}
         </div>
       </div>
 
