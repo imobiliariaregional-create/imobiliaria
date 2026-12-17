@@ -7,14 +7,15 @@ import type { ContaConsumo } from "@/lib/types";
 import { useAuth } from "@/lib/auth";
 import { normalizeSearch } from "@/lib/forms";
 import { enderecoImovel } from "@/lib/imovelLabel";
+import { useEstadoSalvo } from "@/lib/estadoSalvo";
 
 const tipoLabel: Record<string, string> = { agua: "Água", energia: "Energia" };
 
 export function ContasConsumoListPage() {
   const { papel } = useAuth();
   const [data, setData] = useState<ContaConsumo[] | null>(null);
-  const [search, setSearch] = useState("");
-  const [tipo, setTipo] = useState("");
+  const [search, setSearch] = useEstadoSalvo("contasConsumo:search", "");
+  const [tipo, setTipo] = useEstadoSalvo("contasConsumo:tipo", "");
   const filtered = useMemo(() => (data ?? []).filter((item) => {
     const haystack = normalizeSearch([item.imoveis ? enderecoImovel(item.imoveis) : "", item.status_pagamento, item.mes_referencia].join(" "));
     return (!tipo || item.tipo === tipo) && haystack.includes(normalizeSearch(search));

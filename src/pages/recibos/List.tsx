@@ -9,6 +9,7 @@ import { gerarPdfDocumento, gerarWordDocumento, type FormatoDownload } from "@/l
 import { downloadBlob } from "@/lib/exportContrato";
 import { mesPorExtenso, montarRecibosHtml, valorPagoNoMes, type DadosRecibo } from "@/lib/recibos";
 import type { Contrato, PagamentoMensal, Proprietario } from "@/lib/types";
+import { useEstadoSalvo } from "@/lib/estadoSalvo";
 
 interface GrupoContrato {
   contrato: Contrato;
@@ -23,7 +24,7 @@ export function RecibosListPage() {
   const [pagamentos, setPagamentos] = useState<PagamentoMensal[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
-  const [busca, setBusca] = useState("");
+  const [busca, setBusca] = useEstadoSalvo("recibos:busca", "");
   const [selecionados, setSelecionados] = useState<Set<string>>(new Set());
   const [gerando, setGerando] = useState(false);
 

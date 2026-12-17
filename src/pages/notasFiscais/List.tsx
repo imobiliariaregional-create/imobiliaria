@@ -9,6 +9,7 @@ import { useAuth } from "@/lib/auth";
 import { normalizeSearch } from "@/lib/forms";
 import { enderecoImovel } from "@/lib/imovelLabel";
 import { deleteDriveFile, downloadDriveFile } from "@/lib/googleDrive";
+import { useEstadoSalvo } from "@/lib/estadoSalvo";
 
 const tipoLabel = { aluguel: "Aluguel", administracao: "Administração", venda: "Venda", avulsa: "Sem contrato" };
 
@@ -16,8 +17,8 @@ export function NotasFiscaisListPage() {
   const { papel } = useAuth();
   const [data, setData] = useState<NotaFiscal[] | null>(null);
   const [urls, setUrls] = useState<Record<string, string>>({});
-  const [search, setSearch] = useState("");
-  const [tipo, setTipo] = useState("");
+  const [search, setSearch] = useEstadoSalvo("notasFiscais:search", "");
+  const [tipo, setTipo] = useEstadoSalvo("notasFiscais:tipo", "");
   const filtered = useMemo(() => (data ?? []).filter((item) => {
     const itemTipo = item.contratos?.tipo ?? "avulsa";
     const haystack = normalizeSearch([item.numero, item.descricao, item.contratos?.pessoas?.nome, item.contratos?.imoveis ? enderecoImovel(item.contratos.imoveis) : ""].join(" "));

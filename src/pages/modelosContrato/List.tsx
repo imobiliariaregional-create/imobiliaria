@@ -9,6 +9,7 @@ import type { ModeloContrato } from "@/lib/types";
 import { useAuth } from "@/lib/auth";
 import { normalizeSearch } from "@/lib/forms";
 import { Archive, ArchiveRestore, Copy, Trash2 } from "lucide-react";
+import { useEstadoSalvo } from "@/lib/estadoSalvo";
 
 const tipoLabel: Record<string, string> = {
   aluguel: "Aluguel",
@@ -29,9 +30,9 @@ export function ModelosContratoListPage() {
   const navigate = useNavigate();
   const [data, setData] = useState<ModeloContrato[] | null>(null);
   const [usos, setUsos] = useState<Map<string, number>>(new Map());
-  const [search, setSearch] = useState("");
-  const [tipo, setTipo] = useState("");
-  const [mostrarArquivados, setMostrarArquivados] = useState(false);
+  const [search, setSearch] = useEstadoSalvo("modelosContrato:search", "");
+  const [tipo, setTipo] = useEstadoSalvo("modelosContrato:tipo", "");
+  const [mostrarArquivados, setMostrarArquivados] = useEstadoSalvo("modelosContrato:mostrarArquivados", false);
   const [ocupadoId, setOcupadoId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const podeEditar = papel === "admin" || papel === "corretor";

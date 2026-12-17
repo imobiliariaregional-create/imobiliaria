@@ -9,6 +9,7 @@ import { useAuth } from "@/lib/auth";
 import { normalizeSearch } from "@/lib/forms";
 import { enderecoImovel } from "@/lib/imovelLabel";
 import { gerarBoleto, consultarStatusBoleto, simularBoleto, type CorrecaoBoleto } from "@/lib/asaas";
+import { useEstadoSalvo } from "@/lib/estadoSalvo";
 
 const ASAAS_STATUS_LABEL: Record<string, string> = {
   PENDING: "Aguardando pagamento",
@@ -57,11 +58,11 @@ const statusFiltroLabel: Record<StatusFiltro, string> = {
 export function PagamentosListPage() {
   const { papel } = useAuth();
   const [data, setData] = useState<PagamentoMensal[] | null>(null);
-  const [search, setSearch] = useState("");
-  const [tipo, setTipo] = useState("");
-  const [statusFiltro, setStatusFiltro] = useState<StatusFiltro>("a_vencer");
-  const [dataInicio, setDataInicio] = useState(firstDayOfMonthISO());
-  const [dataFim, setDataFim] = useState(lastDayOfMonthISO());
+  const [search, setSearch] = useEstadoSalvo("pagamentos:search", "");
+  const [tipo, setTipo] = useEstadoSalvo("pagamentos:tipo", "");
+  const [statusFiltro, setStatusFiltro] = useEstadoSalvo<StatusFiltro>("pagamentos:statusFiltro", "a_vencer");
+  const [dataInicio, setDataInicio] = useEstadoSalvo("pagamentos:dataInicio", firstDayOfMonthISO());
+  const [dataFim, setDataFim] = useEstadoSalvo("pagamentos:dataFim", lastDayOfMonthISO());
   const [boletoPendingId, setBoletoPendingId] = useState<string | null>(null);
   const [erroBoleto, setErroBoleto] = useState<string | null>(null);
   const hoje = todayISO();

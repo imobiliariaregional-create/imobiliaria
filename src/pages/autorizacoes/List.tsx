@@ -16,6 +16,7 @@ import { buscarDadosAdministradora, buscarModelosAtivos } from "@/lib/administra
 import { gerarPdfDocumento, gerarWordDocumento, resolverContratoAdministracao, type FormatoDownload } from "@/lib/documentosModelo";
 import { downloadBlob } from "@/lib/exportContrato";
 import type { ModeloContrato } from "@/lib/types";
+import { useEstadoSalvo } from "@/lib/estadoSalvo";
 
 /** Rua, número e complemento: o suficiente para reconhecer o imóvel na lista. */
 function enderecoCurto(imovel: Imovel) {
@@ -31,8 +32,8 @@ export function AutorizacoesListPage() {
   const [owners, setOwners] = useState<Proprietario[]>([]);
   const [properties, setProperties] = useState<Imovel[]>([]);
   const [editing, setEditing] = useState<AutorizacaoAdministracao | null | undefined>(undefined);
-  const [search, setSearch] = useState("");
-  const [status, setStatus] = useState("");
+  const [search, setSearch] = useEstadoSalvo("autorizacoes:search", "");
+  const [status, setStatus] = useEstadoSalvo("autorizacoes:status", "");
   const [pendingDownload, setPendingDownload] = useState<string | null>(null);
   const [modalAssinatura, setModalAssinatura] = useState<AutorizacaoAdministracao | null>(null);
   const [emailAssinatura, setEmailAssinatura] = useState("");

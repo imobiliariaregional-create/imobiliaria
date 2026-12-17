@@ -6,6 +6,7 @@ import { imovelLabel, enderecoImovel, mapaContratosAtivosPorImovel } from "@/lib
 import type { Contrato, Imovel } from "@/lib/types";
 import { useAuth } from "@/lib/auth";
 import { normalizeSearch } from "@/lib/forms";
+import { useEstadoSalvo } from "@/lib/estadoSalvo";
 
 const tipoLabel: Record<string, string> = {
   aluguel: "Aluguel",
@@ -23,8 +24,8 @@ export function ImoveisListPage() {
   const { papel } = useAuth();
   const [data, setData] = useState<Imovel[] | null>(null);
   const [contratosAtivos, setContratosAtivos] = useState<Map<string, Contrato>>(new Map());
-  const [search, setSearch] = useState("");
-  const [tipo, setTipo] = useState("");
+  const [search, setSearch] = useEstadoSalvo("imoveis:search", "");
+  const [tipo, setTipo] = useEstadoSalvo("imoveis:tipo", "");
   const filtered = useMemo(() => (data ?? []).filter((item) => {
     const contrato = contratosAtivos.get(item.id);
     const haystack = normalizeSearch([enderecoImovel(item), item.proprietarios?.nome, contrato?.pessoas?.nome, item.status, item.tipo_imovel].join(" "));

@@ -5,12 +5,13 @@ import { PageHeader, Card, Table, Th, Td, EmptyState, LoadingState, TableToolbar
 import type { Pessoa } from "@/lib/types";
 import { useAuth } from "@/lib/auth";
 import { normalizeSearch } from "@/lib/forms";
+import { useEstadoSalvo } from "@/lib/estadoSalvo";
 
 export function PessoasListPage() {
   const { papel } = useAuth();
   const [data, setData] = useState<Pessoa[] | null>(null);
-  const [search, setSearch] = useState("");
-  const [tipo, setTipo] = useState("");
+  const [search, setSearch] = useEstadoSalvo("pessoas:search", "");
+  const [tipo, setTipo] = useEstadoSalvo("pessoas:tipo", "");
   const filtered = useMemo(() => (data ?? []).filter((item) => {
     const haystack = normalizeSearch([item.nome, item.cpf_cnpj, item.telefone, item.email, item.endereco].join(" "));
     return (!tipo || item.tipo_pessoa === tipo) && haystack.includes(normalizeSearch(search));

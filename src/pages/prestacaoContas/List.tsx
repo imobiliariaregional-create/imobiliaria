@@ -13,6 +13,7 @@ import { useAuth } from "@/lib/auth";
 import { normalizeSearch } from "@/lib/forms";
 import { enderecoImovel } from "@/lib/imovelLabel";
 import { transferirRepasse } from "@/lib/asaas";
+import { useEstadoSalvo } from "@/lib/estadoSalvo";
 
 /** Status vindos do Asaas mais os que a própria function grava quando nem chega a tentar. */
 const TRANSFER_LABEL: Record<string, string> = {
@@ -29,15 +30,15 @@ const TRANSFER_LABEL: Record<string, string> = {
 export function PrestacaoContasListPage() {
   const { papel } = useAuth();
   const [proprietarios, setProprietarios] = useState<Proprietario[]>([]);
-  const [proprietarioId, setProprietarioId] = useState<string>("");
+  const [proprietarioId, setProprietarioId] = useEstadoSalvo<string>("prestacaoContas:proprietarioId", "");
   // Período pelo vencimento do aluguel; por padrão, do primeiro ao último dia do mês atual.
-  const [de, setDe] = useState<string>(firstDayOfMonthISO());
-  const [ate, setAte] = useState<string>(lastDayOfMonthISO());
+  const [de, setDe] = useEstadoSalvo<string>("prestacaoContas:de", firstDayOfMonthISO());
+  const [ate, setAte] = useEstadoSalvo<string>("prestacaoContas:ate", lastDayOfMonthISO());
   const [exportando, setExportando] = useState<FormatoDownload | null>(null);
-  const [orientacao, setOrientacao] = useState<Orientacao>("paisagem");
+  const [orientacao, setOrientacao] = useEstadoSalvo<Orientacao>("prestacaoContas:orientacao", "paisagem");
   const [linhas, setLinhas] = useState<PagamentoMensal[] | null>(null);
-  const [search, setSearch] = useState("");
-  const [tipo, setTipo] = useState("");
+  const [search, setSearch] = useEstadoSalvo("prestacaoContas:search", "");
+  const [tipo, setTipo] = useEstadoSalvo("prestacaoContas:tipo", "");
   const [transferindoId, setTransferindoId] = useState<string | null>(null);
   const filtered = useMemo(() => (linhas ?? []).filter((item) => {
     const repassado = item.valor_repassado !== null ? "repassado" : "pendente";

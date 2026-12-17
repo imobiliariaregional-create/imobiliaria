@@ -1,6 +1,6 @@
 import { iniciarVerificacaoPeriodica } from "@/lib/avisos";
 import { useEffect, useState } from "react";
-import { Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Outlet, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { Nav } from "@/components/Nav";
 import { ArrowLeft, Menu } from "lucide-react";
 
@@ -25,7 +25,59 @@ function paginaAcima(pathname: string) {
   return partes.length > 1 ? `/${partes.slice(0, -1).join("/")}` : "/dashboard";
 }
 
+const CHAVE_ROLAGEM = "imobiliaria:rolagem";
+
+function lerRolagens(): Record<string, number> {
+  try {
+    return JSON.parse(sessionStorage.getItem(CHAVE_ROLAGEM) ?? "{}") as Record<string, number>;
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Ao voltar (botão Voltar ou do navegador), a página reabre na mesma altura em que estava.
+ * Como as listas carregam os dados depois de abrir, tenta por até 2 s até a página ter altura suficiente.
+ */
+function useRestaurarRolagem() {
+  const location = useLocation();
+  const tipoNavegacao = useNavigationType();
+
+  useEffect(() => {
+    const chave = location.key;
+    // Guarda a última altura desta página; grava ao sair dela (a próxima página pode mudar a rolagem).
+    let ultimaAltura = window.scrollY;
+    const salvar = () => { ultimaAltura = window.scrollY; };
+    window.addEventListener("scroll", salvar, { passive: true });
+
+    let tentativa: number | undefined;
+    const alvo = lerRolagens()[chave];
+    if (tipoNavegacao === "POP" && alvo) {
+      const inicio = Date.now();
+      const tentar = () => {
+        if (document.documentElement.scrollHeight >= alvo + window.innerHeight || Date.now() - inicio > 2000) {
+          window.scrollTo(0, alvo);
+        } else {
+          tentativa = window.setTimeout(tentar, 100);
+        }
+      };
+      tentar();
+    } else if (tipoNavegacao === "PUSH") {
+      window.scrollTo(0, 0);
+    }
+
+    return () => {
+      window.removeEventListener("scroll", salvar);
+      const rolagens = lerRolagens();
+      rolagens[chave] = ultimaAltura;
+      try { sessionStorage.setItem(CHAVE_ROLAGEM, JSON.stringify(rolagens)); } catch { /* sem espaço: ignora */ }
+      if (tentativa) window.clearTimeout(tentativa);
+    };
+  }, [location.key, tipoNavegacao]);
+}
+
 export function AppLayout() {
+  useRestaurarRolagem();
   const [menuOpen, setMenuOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();

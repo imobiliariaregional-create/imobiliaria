@@ -5,12 +5,13 @@ import { PageHeader, Card, Table, Th, Td, EmptyState, LoadingState, TableToolbar
 import type { Proprietario } from "@/lib/types";
 import { useAuth } from "@/lib/auth";
 import { normalizeSearch } from "@/lib/forms";
+import { useEstadoSalvo } from "@/lib/estadoSalvo";
 
 export function ProprietariosListPage() {
   const { papel } = useAuth();
   const [data, setData] = useState<Proprietario[] | null>(null);
-  const [search, setSearch] = useState("");
-  const [tipo, setTipo] = useState("");
+  const [search, setSearch] = useEstadoSalvo("proprietarios:search", "");
+  const [tipo, setTipo] = useEstadoSalvo("proprietarios:tipo", "");
 
   const filtered = useMemo(() => (data ?? []).filter((item) => {
     const haystack = normalizeSearch([item.nome, item.cpf_cnpj, item.telefone, item.email, item.endereco].join(" "));
