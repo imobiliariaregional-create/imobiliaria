@@ -66,6 +66,7 @@ export async function resolverAditivoContrato(contrato: Contrato, conteudoModelo
   exigirCadastrosCompletos([
     { registro: proprietario, tipo: "proprietario", papel: contrato.tipo === "venda" ? "VENDEDOR(A)" : "LOCADOR(A)" },
     { registro: pessoa, tipo: "cliente", papel: contrato.tipo === "venda" ? "COMPRADOR(A)" : "LOCATÁRIO(A)" },
+    { registro: imovel, tipo: "imovel", papel: "IMÓVEL" },
   ]);
 
   const administradora = await administradoraParaModelo(conteudoModelo);
@@ -98,6 +99,7 @@ export async function resolverContratoAdministracao(autorizacao: AutorizacaoAdmi
     .map((link) => link.imoveis)
     .filter((imovel): imovel is Imovel => Boolean(imovel));
   if (imoveis.length === 0) throw new Error("Selecione ao menos um imóvel na autorização antes de gerar o contrato.");
+  exigirCadastrosCompletos(imoveis.map((imovel) => ({ registro: imovel, tipo: "imovel" as const, papel: "IMÓVEL" })));
 
   const administradora = await administradoraParaModelo(conteudoModelo);
   const valores = resolverPlaceholdersAdministracao({ proprietario, imoveis, autorizacao, administradora });

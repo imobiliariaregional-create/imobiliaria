@@ -34,3 +34,13 @@ describe("cadastro completo", () => {
     expect(() => exigirCadastrosCompletos([{ registro: fisica, tipo: "cliente", papel: "LOCATÁRIO(A)" }])).not.toThrow();
   });
 });
+
+describe("camposFaltandoImovel", () => {
+  it("exige endereço completo do imóvel para os documentos", async () => {
+    const { camposFaltandoImovel, exigirCadastrosCompletos } = await import("@/lib/cadastro");
+    const imovel = { id: "i1", rua: "AV TUCUPI", numero: "72", bairro: "CENTRO", cidade: "CURIONÓPOLIS", uf: "PA", cep: "68523-000" };
+    expect(camposFaltandoImovel(imovel)).toEqual([]);
+    expect(camposFaltandoImovel({ ...imovel, bairro: "", cep: null as unknown as string })).toEqual(["bairro", "CEP"]);
+    expect(() => exigirCadastrosCompletos([{ registro: { ...imovel, numero: "" }, tipo: "imovel", papel: "IMÓVEL" }])).toThrow(/número/);
+  });
+});

@@ -3,7 +3,7 @@ import { Field, Input } from "@/components/ui";
 import { formatCEP, onlyDigits } from "@/lib/forms";
 import type { EnderecoPartes } from "@/lib/cadastro";
 
-/** Endereço em campos obrigatórios. Ao digitar o CEP, busca rua, bairro, cidade e UF no ViaCEP. */
+/** Endereço em campos (podem ficar em branco; os documentos exigem completo). Ao digitar o CEP, busca rua, bairro, cidade e UF no ViaCEP. */
 export function EnderecoInputs({ valores, enderecoAntigo }: { valores?: Partial<EnderecoPartes>; enderecoAntigo?: string | null }) {
   const ref = useRef<HTMLDivElement>(null);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -43,20 +43,20 @@ export function EnderecoInputs({ valores, enderecoAntigo }: { valores?: Partial<
       )}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Field label="CEP" htmlFor="endereco_cep">
-          <Input id="endereco_cep" name="endereco_cep" required inputMode="numeric" maxLength={9} placeholder="00000-000" defaultValue={valores?.endereco_cep ? formatCEP(valores.endereco_cep) : ""}
+          <Input id="endereco_cep" name="endereco_cep" inputMode="numeric" maxLength={9} placeholder="00000-000" defaultValue={valores?.endereco_cep ? formatCEP(valores.endereco_cep) : ""}
             onInput={(e) => { e.currentTarget.value = formatCEP(e.currentTarget.value); }}
             onBlur={(e) => buscarCep(e.currentTarget.value)} />
         </Field>
-        <div className="sm:col-span-2"><Field label="Rua / logradouro" htmlFor="endereco_rua"><Input id="endereco_rua" name="endereco_rua" required defaultValue={valores?.endereco_rua ?? ""} /></Field></div>
+        <div className="sm:col-span-2"><Field label="Rua / logradouro" htmlFor="endereco_rua"><Input id="endereco_rua" name="endereco_rua" defaultValue={valores?.endereco_rua ?? ""} /></Field></div>
       </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <Field label="Número" htmlFor="endereco_numero"><Input id="endereco_numero" name="endereco_numero" required placeholder="ou S/N" defaultValue={valores?.endereco_numero ?? ""} /></Field>
+        <Field label="Número" htmlFor="endereco_numero"><Input id="endereco_numero" name="endereco_numero" placeholder="ou S/N" defaultValue={valores?.endereco_numero ?? ""} /></Field>
         <div className="sm:col-span-2"><Field label="Complemento (opcional)" htmlFor="endereco_complemento"><Input id="endereco_complemento" name="endereco_complemento" defaultValue={valores?.endereco_complemento ?? ""} /></Field></div>
       </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
-        <div className="sm:col-span-2"><Field label="Bairro" htmlFor="endereco_bairro"><Input id="endereco_bairro" name="endereco_bairro" required defaultValue={valores?.endereco_bairro ?? ""} /></Field></div>
-        <Field label="Cidade" htmlFor="endereco_cidade"><Input id="endereco_cidade" name="endereco_cidade" required defaultValue={valores?.endereco_cidade ?? ""} /></Field>
-        <Field label="UF" htmlFor="endereco_uf"><Input id="endereco_uf" name="endereco_uf" required maxLength={2} defaultValue={valores?.endereco_uf ?? ""} /></Field>
+        <div className="sm:col-span-2"><Field label="Bairro" htmlFor="endereco_bairro"><Input id="endereco_bairro" name="endereco_bairro" defaultValue={valores?.endereco_bairro ?? ""} /></Field></div>
+        <Field label="Cidade" htmlFor="endereco_cidade"><Input id="endereco_cidade" name="endereco_cidade" defaultValue={valores?.endereco_cidade ?? ""} /></Field>
+        <Field label="UF" htmlFor="endereco_uf"><Input id="endereco_uf" name="endereco_uf" maxLength={2} defaultValue={valores?.endereco_uf ?? ""} /></Field>
       </div>
       {aviso && <p className="text-xs text-slate-500">{aviso}</p>}
     </div>

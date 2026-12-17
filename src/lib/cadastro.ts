@@ -1,5 +1,5 @@
 import { formatCEP } from "@/lib/forms";
-import type { Pessoa, Proprietario } from "@/lib/types";
+import type { Imovel, Pessoa, Proprietario } from "@/lib/types";
 
 /** Endereço em campos, igual nos clientes e proprietários. */
 export interface EnderecoPartes {
@@ -59,15 +59,29 @@ export function camposFaltando(c: Cadastro, opcoes: { incluirRecebimento?: boole
   return faltando;
 }
 
+/** Dados do imóvel que os documentos precisam (endereço completo). */
+export function camposFaltandoImovel(i: Partial<Imovel>): string[] {
+  const faltando: string[] = [];
+  const exigir = (valor: unknown, rotulo: string) => { if (vazio(valor)) faltando.push(rotulo); };
+  exigir(i.rua, "logradouro");
+  exigir(i.numero, "número (ou S/N)");
+  exigir(i.bairro, "bairro");
+  exigir(i.cidade, "cidade");
+  exigir(i.uf, "UF");
+  exigir(i.cep, "CEP");
+  return faltando;
+}
+
 export interface ItemIncompleto {
   id: string;
   nome: string;
-  tipo: "cliente" | "proprietario";
+  tipo: "cliente" | "proprietario" | "imovel";
   papel: string; // ex.: "LOCATÁRIO(A)"
   faltando: string[];
 }
 
 export function linkCadastro(item: Pick<ItemIncompleto, "id" | "tipo">) {
+  if (item.tipo === "imovel") return `/imoveis/${item.id}`;
   return item.tipo === "cliente" ? `/pessoas/${item.id}` : `/proprietarios/${item.id}`;
 }
 
@@ -80,12 +94,23 @@ export class CadastroIncompletoError extends Error {
 }
 
 /** Para o documento se alguma parte estiver com dado pessoal faltando. */
-export function exigirCadastrosCompletos(partes: { registro: Cadastro | null | undefined; tipo: ItemIncompleto["tipo"]; papel: string }[]) {
+export function exigirCadastrosCompletos(
+  partes: ({ registro: Cadastro | null | undefined; tipo: "cliente" | "proprietario"; papel: string } | { registro: Partial<Imovel> | null | undefined; tipo: "imovel"; papel: string })[]
+) {
   const itens: ItemIncompleto[] = [];
-  for (const { registro, tipo, papel } of partes) {
+  for (const parte of partes) {
+    const { registro, tipo, papel } = parte;
     if (!registro?.id) continue;
-    const faltando = camposFaltando(registro);
-    if (faltando.length > 0) itens.push({ id: registro.id, nome: registro.nome ?? "", tipo, papel, faltando });
+    if (parte.tipo === "imovel") {
+      const imovel = parte.registro!;
+      const faltando = camposFaltandoImovel(imovel);
+      const nome = [imovel.rua, imovel.numero].filter(Boolean).join(", ") || "Imóvel sem endereço";
+      if (faltando.length > 0) itens.push({ id: registro.id, nome, tipo, papel, faltando });
+      continue;
+    }
+    const pessoa = parte.registro!;
+    const faltando = camposFaltando(pessoa);
+    if (faltando.length > 0) itens.push({ id: registro.id, nome: pessoa.nome ?? "", tipo, papel, faltando });
   }
   if (itens.length > 0) throw new CadastroIncompletoError(itens);
 }

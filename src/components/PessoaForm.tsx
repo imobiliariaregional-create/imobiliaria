@@ -34,11 +34,13 @@ export function PessoaForm({
     setError(null);
     const formData = new FormData(e.currentTarget);
     try {
-      if (!validateCPFCNPJ(String(formData.get("cpf_cnpj") ?? ""), tipoPessoa)) {
+      // Pode salvar incompleto; só valida o CPF/CNPJ que foi digitado. Os documentos exigem o cadastro completo.
+      const documento = String(formData.get("cpf_cnpj") ?? "");
+      if (documento && !validateCPFCNPJ(documento, tipoPessoa)) {
         throw new Error(`${tipoPessoa === "juridica" ? "CNPJ" : "CPF"} inválido.`);
       }
       const representanteCpf = String(formData.get("representante_cpf") ?? "");
-      if (tipoPessoa === "juridica" && !validateCPFCNPJ(representanteCpf, "fisica")) {
+      if (tipoPessoa === "juridica" && representanteCpf && !validateCPFCNPJ(representanteCpf, "fisica")) {
         throw new Error("CPF do representante inválido.");
       }
       const endereco = lerEndereco(formData, upperOrNull);
@@ -100,9 +102,9 @@ export function PessoaForm({
         </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <DocumentoInput id="cpf_cnpj" name="cpf_cnpj" tipo={tipoPessoa} defaultValue={defaultValues?.cpf_cnpj} draftId={draftId} onCNPJLookup={handleCNPJLookup} />
+          <DocumentoInput required={false} id="cpf_cnpj" name="cpf_cnpj" tipo={tipoPessoa} defaultValue={defaultValues?.cpf_cnpj} draftId={draftId} onCNPJLookup={handleCNPJLookup} />
           {tipoPessoa === "fisica" && <Field label="RG" htmlFor="rg">
-            <Input id="rg" name="rg" required defaultValue={defaultValues?.rg ?? ""} />
+            <Input id="rg" name="rg" defaultValue={defaultValues?.rg ?? ""} />
           </Field>}
         </div>
 
@@ -118,12 +120,12 @@ export function PessoaForm({
           <div className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
             <p className="text-xs font-medium text-slate-500 uppercase">Representante legal</p>
             <Field label="Nome do representante" htmlFor="representante_nome">
-              <Input id="representante_nome" name="representante_nome" required defaultValue={defaultValues?.representante_nome ?? ""} />
+              <Input id="representante_nome" name="representante_nome" defaultValue={defaultValues?.representante_nome ?? ""} />
             </Field>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <DocumentoInput id="representante_cpf" name="representante_cpf" tipo="fisica" label="CPF do representante" defaultValue={defaultValues?.representante_cpf} draftId={draftId} />
+              <DocumentoInput required={false} id="representante_cpf" name="representante_cpf" tipo="fisica" label="CPF do representante" defaultValue={defaultValues?.representante_cpf} draftId={draftId} />
               <Field label="RG do representante" htmlFor="representante_rg">
-                <Input id="representante_rg" name="representante_rg" required defaultValue={defaultValues?.representante_rg ?? ""} />
+                <Input id="representante_rg" name="representante_rg" defaultValue={defaultValues?.representante_rg ?? ""} />
               </Field>
             </div>
           </div>
@@ -132,9 +134,9 @@ export function PessoaForm({
         <EnderecoInputs valores={defaultValues} enderecoAntigo={defaultValues?.endereco} />
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <PhoneInput required defaultValue={defaultValues?.telefone} />
+          <PhoneInput defaultValue={defaultValues?.telefone} />
           <Field label="E-mail" htmlFor="email">
-            <Input id="email" name="email" type="email" required defaultValue={defaultValues?.email ?? ""} />
+            <Input id="email" name="email" type="email" defaultValue={defaultValues?.email ?? ""} />
           </Field>
         </div>
 

@@ -121,6 +121,7 @@ export function ContratoDocumentoPage() {
       exigirCadastrosCompletos([
         { registro: proprietario, tipo: "proprietario", papel: contrato.tipo === "venda" ? "VENDEDOR(A)" : "LOCADOR(A)" },
         { registro: contrato.pessoas, tipo: "cliente", papel: contrato.tipo === "venda" ? "COMPRADOR(A)" : "LOCATÁRIO(A)" },
+        { registro: contrato.imoveis, tipo: "imovel", papel: "IMÓVEL" },
       ]);
       const { administradora, autorizacao } = await carregarDadosAdministracao(modelo.conteudo, contrato.imovel_id);
 

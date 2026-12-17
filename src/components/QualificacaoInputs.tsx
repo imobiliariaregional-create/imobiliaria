@@ -23,10 +23,10 @@ export function QualificacaoInputs({
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
       <Field label="Nacionalidade" htmlFor="nacionalidade">
-        <Input id="nacionalidade" name="nacionalidade" required defaultValue={nacionalidade ?? "BRASILEIRO(A)"} />
+        <Input id="nacionalidade" name="nacionalidade" defaultValue={nacionalidade ?? "BRASILEIRO(A)"} />
       </Field>
       <Field label="Estado civil" htmlFor="estado_civil">
-        <Select id="estado_civil" name="estado_civil" required defaultValue={estadoCivil ?? ""}>
+        <Select id="estado_civil" name="estado_civil" defaultValue={estadoCivil ?? ""}>
           <option value="">Selecione...</option>
           {ESTADOS_CIVIS.map((e) => (
             <option key={e} value={e}>{e}</option>
@@ -34,7 +34,7 @@ export function QualificacaoInputs({
         </Select>
       </Field>
       <Field label="Profissão" htmlFor="profissao">
-        <Input id="profissao" name="profissao" required defaultValue={profissao ?? ""} />
+        <Input id="profissao" name="profissao" defaultValue={profissao ?? ""} />
       </Field>
     </div>
   );
