@@ -70,6 +70,9 @@ export function ContratoDocumentoPage() {
   const [emailPessoa, setEmailPessoa] = useState("");
   const [erroModalAssinatura, setErroModalAssinatura] = useState<string | null>(null);
   const [nomePrimeiroAssinante, setNomePrimeiroAssinante] = useState("");
+  const [trocaTipo, setTrocaTipo] = useState(false);
+  const [trocandoTipo, setTrocandoTipo] = useState(false);
+  const [erroTrocaTipo, setErroTrocaTipo] = useState<string | null>(null);
   // Documento gerado de modelo com a ADMINISTRADORA: quem assina pelo locador é a imobiliária.
   const assinaComoAdministradora = contrato?.tipo === "administracao" && /ADMINISTRADORA/.test(conteudo);
 
@@ -100,6 +103,22 @@ export function ContratoDocumentoPage() {
       setModelos(modelosData ?? []);
       if (modelosData && modelosData.length > 0) setModeloId(modelosData[0].id);
     }
+  }
+
+  async function trocarTipo() {
+    if (!contrato) return;
+    setTrocandoTipo(true);
+    setErroTrocaTipo(null);
+    const novo = contrato.tipo === "administracao" ? "aluguel" : "administracao";
+    const { error } = await supabase.rpc("mudar_tipo_contrato", { p_contrato_id: contrato.id, p_tipo: novo });
+    setTrocandoTipo(false);
+    if (error) {
+      setErroTrocaTipo(error.message.includes("schema cache") ? "A função mudar_tipo_contrato ainda não foi criada no banco (rode o SQL)." : error.message);
+      return;
+    }
+    setTrocaTipo(false);
+    setCadastros(null);
+    await reload();
   }
 
   useEffect(() => {
@@ -406,6 +425,18 @@ export function ContratoDocumentoPage() {
 
       {!gerado ? (
         <div className="grid gap-6 max-w-xl">
+          {(contrato.tipo === "aluguel" || contrato.tipo === "administracao") && (
+            <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
+              <div className="text-sm">
+                <p className="text-slate-500">Tipo do contrato</p>
+                <p className="font-semibold text-slate-900">{contrato.tipo === "administracao" ? "Administração (comissão mensal)" : "Aluguel (taxa única)"}</p>
+              </div>
+              <Button type="button" variant="secondary" onClick={() => { setErroTrocaTipo(null); setTrocaTipo(true); }}>
+                Trocar para {contrato.tipo === "administracao" ? "aluguel" : "administração"}
+              </Button>
+            </Card>
+          )}
+
           <Card className="p-6">
             {modelos.length === 0 ? (
               <p className="text-sm text-slate-500">
@@ -610,6 +641,22 @@ export function ContratoDocumentoPage() {
           )}
         </>
       )}
+      <Modal open={trocaTipo} title="Trocar o tipo do contrato" onClose={() => setTrocaTipo(false)}>
+        <div className="space-y-3 text-sm text-slate-600">
+          {contrato.tipo === "administracao" ? (
+            <p>O contrato passa a ser de <b>aluguel (taxa única)</b>: os pagamentos mensais em aberto são apagados e fica só a cobrança da taxa no mês de início.</p>
+          ) : (
+            <p>O contrato passa a ser de <b>administração</b>: são criados os pagamentos de todos os meses, com a comissão de {contrato.imoveis?.proprietarios?.taxa_administracao ?? 10}% do proprietário.</p>
+          )}
+          <p>O tipo de operação do imóvel também é trocado. Datas, valor e inquilino continuam os mesmos.</p>
+          <p className="text-xs text-slate-500">Não é possível trocar se o contrato já tiver pagamento quitado ou boleto emitido.</p>
+          {erroTrocaTipo && <p className="rounded-lg bg-red-50 px-3 py-2 text-red-700">{erroTrocaTipo}</p>}
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={() => setTrocaTipo(false)}>Cancelar</Button>
+            <Button type="button" onClick={trocarTipo} disabled={trocandoTipo}>{trocandoTipo ? "Trocando..." : "Confirmar troca"}</Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }
