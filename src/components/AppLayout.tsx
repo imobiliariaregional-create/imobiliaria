@@ -1,8 +1,8 @@
 import { iniciarVerificacaoPeriodica } from "@/lib/avisos";
 import { useEffect, useState } from "react";
-import { Outlet, useLocation } from "react-router-dom";
+import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { Nav } from "@/components/Nav";
-import { Menu } from "lucide-react";
+import { ArrowLeft, Menu } from "lucide-react";
 
 const pageNames: Record<string, string> = {
   dashboard: "Visão geral",
@@ -16,12 +16,27 @@ const pageNames: Record<string, string> = {
   "prestacao-contas": "Prestação de contas",
   "contas-consumo": "Água e energia",
   "notas-fiscais": "Notas fiscais",
+  recibos: "Recibos",
 };
+
+/** Página "de cima" quando não há para onde voltar no histórico (ex.: link aberto direto). */
+function paginaAcima(pathname: string) {
+  const partes = pathname.split("/").filter(Boolean);
+  return partes.length > 1 ? `/${partes.slice(0, -1).join("/")}` : "/dashboard";
+}
 
 export function AppLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
   const location = useLocation();
+  const navigate = useNavigate();
   const section = location.pathname.split("/")[1];
+  const mostrarVoltar = location.pathname !== "/dashboard" && location.pathname !== "/";
+
+  function voltar() {
+    // location.key "default" = primeira página aberta nesta aba: não há histórico para voltar.
+    if (location.key !== "default" && window.history.length > 1) navigate(-1);
+    else navigate(paginaAcima(location.pathname));
+  }
 
   // Avisos de pendências no computador: ao abrir o sistema e a cada 2 horas.
   useEffect(() => iniciarVerificacaoPeriodica(), []);
@@ -40,6 +55,11 @@ export function AppLayout() {
           </div>
         </header>
         <main className="mx-auto w-full max-w-[1480px] px-4 py-6 sm:px-6 sm:py-8 lg:px-10 lg:py-10 xl:px-12">
+          {mostrarVoltar && (
+            <button type="button" onClick={voltar} className="mb-4 inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-600 shadow-sm transition hover:bg-slate-50 hover:text-slate-900">
+              <ArrowLeft size={16} /> Voltar
+            </button>
+          )}
           <Outlet />
         </main>
       </div>
