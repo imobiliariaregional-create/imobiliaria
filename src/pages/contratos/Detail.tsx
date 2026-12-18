@@ -10,7 +10,7 @@ import type { AditivoContratual, Contrato, Imovel, Pessoa, PagamentoMensal, Laud
 import { confirmDeletion } from "@/lib/actions";
 import { useAuth } from "@/lib/auth";
 import { upperOrNull, useFormDraft } from "@/lib/forms";
-import { deleteDriveFile, downloadDriveFile, uploadDriveFile } from "@/lib/googleDrive";
+import { deleteDriveFile, downloadDriveFile, downloadWordDoDocumento, idDoWord, uploadDocumentoGerado, uploadDriveFile } from "@/lib/googleDrive";
 import { GerarDocumentoModal } from "@/components/GerarDocumentoModal";
 import { buscarSerieIgpm, calcularReajusteIgpm, formatarPercentual, linkCalculadoraIgpm, usaReajusteIgpm } from "@/lib/igpm";
 import { aluguelAntesDaRenovacao, pareceJaRenovado } from "@/lib/renovacao";
@@ -279,7 +279,8 @@ export function ContratoDetailPage() {
     try {
       const cabecalho = { numeroContrato: numero, data: criado.data, tipoImovel: contrato.imoveis?.tipo_imovel ?? null };
       const blob = await gerarPdfDocumento(conteudo, cabecalho);
-      const uploaded = await uploadDriveFile(new File([blob], nomeArquivo, { type: "application/pdf" }), {
+      const word = await gerarWordDocumento(conteudo, cabecalho);
+      const uploaded = await uploadDocumentoGerado(new File([blob], nomeArquivo, { type: "application/pdf" }), word, {
         category: "aditivo",
         folders: [criado.data.slice(0, 4), `${contrato.numero_contrato ?? "SEM NUMERO"} - ${contrato.imoveis ? enderecoImovel(contrato.imoveis) : "IMOVEL"}`],
         fileName: nomeArquivo,
@@ -288,7 +289,7 @@ export function ContratoDetailPage() {
         drive_file_id: uploaded.id, drive_file_name: uploaded.name, drive_mime_type: uploaded.mimeType, drive_file_size: Number(uploaded.size),
       }).eq("id", criado.id);
       if (updateError) throw new Error(updateError.message);
-      if (formato === "docx") downloadBlob(await gerarWordDocumento(conteudo, cabecalho), nomeArquivo.replace(/\.pdf$/, ".docx"));
+      if (formato === "docx") downloadBlob(word, nomeArquivo.replace(/\.pdf$/, ".docx"));
       else downloadBlob(blob, nomeArquivo);
     } catch (err) {
       await reload();
@@ -516,7 +517,7 @@ export function ContratoDetailPage() {
               <div className="sm:col-span-2"><Button type="submit">Adicionar aditivo</Button></div>
             </form>
           )}
-          {aditivos.length ? <ul className="divide-y divide-slate-100">{aditivos.map((aditivo) => <li key={aditivo.id} className="flex items-center justify-between gap-4 py-3 text-sm"><div><p className="font-semibold text-slate-800">{aditivo.numero ?? "SEM NÚMERO"} · {aditivo.titulo ?? "ADITIVO CONTRATUAL"}</p><p className="text-xs text-slate-500">{formatDate(aditivo.data)} · {aditivo.tipo === "prazo" ? "Prazo" : aditivo.tipo === "valor" ? "Valor" : aditivo.tipo === "clausulas" ? "Cláusulas" : "Outro"}</p>{aditivo.descricao && <p className="mt-1 text-slate-600">{aditivo.descricao}</p>}</div><div className="flex shrink-0 gap-2">{aditivo.drive_file_id && aditivo.drive_file_name && <Button type="button" variant="secondary" onClick={() => downloadDriveFile(aditivo.drive_file_id!, aditivo.drive_file_name!, aditivo.drive_mime_type)}>Baixar</Button>}{papel === "admin" && <Button type="button" variant="danger" onClick={() => excluirAditivo(aditivo)}>Excluir</Button>}</div></li>)}</ul> : <p className="text-sm text-slate-500">Nenhum aditivo cadastrado.</p>}
+          {aditivos.length ? <ul className="divide-y divide-slate-100">{aditivos.map((aditivo) => <li key={aditivo.id} className="flex items-center justify-between gap-4 py-3 text-sm"><div><p className="font-semibold text-slate-800">{aditivo.numero ?? "SEM NÚMERO"} · {aditivo.titulo ?? "ADITIVO CONTRATUAL"}</p><p className="text-xs text-slate-500">{formatDate(aditivo.data)} · {aditivo.tipo === "prazo" ? "Prazo" : aditivo.tipo === "valor" ? "Valor" : aditivo.tipo === "clausulas" ? "Cláusulas" : "Outro"}</p>{aditivo.descricao && <p className="mt-1 text-slate-600">{aditivo.descricao}</p>}</div><div className="flex shrink-0 flex-col gap-2 sm:flex-row">{aditivo.drive_file_id && aditivo.drive_file_name && <Button type="button" variant="secondary" onClick={() => downloadDriveFile(aditivo.drive_file_id!, aditivo.drive_file_name!, aditivo.drive_mime_type)}>{idDoWord(aditivo.drive_file_id) ? "Baixar PDF" : "Baixar"}</Button>}{idDoWord(aditivo.drive_file_id) && <Button type="button" variant="secondary" onClick={() => downloadWordDoDocumento(aditivo.drive_file_id!, aditivo.drive_file_name ?? "aditivo.pdf").catch((err) => alert(err instanceof Error ? err.message : "Erro ao baixar o Word."))}>Baixar Word</Button>}{papel === "admin" && <Button type="button" variant="danger" onClick={() => excluirAditivo(aditivo)}>Excluir</Button>}</div></li>)}</ul> : <p className="text-sm text-slate-500">Nenhum aditivo cadastrado.</p>}
         </Card>
       </div>
 

@@ -10,6 +10,7 @@ import { supabase } from "@/lib/supabase";
  */
 const BUCKET = "documentos";
 const PREFIXO = "sb:";
+const MIME_WORD = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
 export type DriveCategory = "autorizacao" | "contrato_locacao" | "contrato_venda" | "aditivo" | "laudo" | "nota_fiscal" | "papel_timbrado";
 
@@ -31,11 +32,43 @@ export function ehArquivoAntigoDoDrive(fileId: string) {
 }
 
 export async function uploadDriveFile(file: File, options: DriveUploadOptions) {
+  return enviar(file, options, crypto.randomUUID().slice(0, 8));
+}
+
+/**
+ * Documento gerado pelo sistema: guarda o PDF e, ao lado, o mesmo texto em Word. O "w" depois
+ * do código no nome do PDF indica que existe um .docx no mesmo caminho. Só o PDF vai para o
+ * banco; se o Word não puder ser guardado, o PDF é salvo sem a marca.
+ */
+export async function uploadDocumentoGerado(pdf: File, word: Blob, options: DriveUploadOptions) {
+  const codigo = crypto.randomUUID().slice(0, 8);
+  const docx = new File([word], pdf.name.replace(/\.pdf$/i, ".docx"), { type: MIME_WORD });
+  const enviado = await enviar(docx, { ...options, fileName: options.fileName?.replace(/\.pdf$/i, ".docx") }, `${codigo}w`).catch(() => null);
+  try {
+    return await enviar(pdf, options, enviado ? `${codigo}w` : codigo);
+  } catch (err) {
+    if (enviado) await deleteDriveFile(enviado.id).catch(() => undefined);
+    throw err;
+  }
+}
+
+/** Id do Word guardado junto com o PDF, ou null quando só existe o PDF. */
+export function idDoWord(pdfId: string | null | undefined) {
+  return pdfId && /^sb:.*\/[0-9a-f]{8}w-[^/]+\.pdf$/.test(pdfId) ? pdfId.replace(/\.pdf$/, ".docx") : null;
+}
+
+export async function downloadWordDoDocumento(pdfId: string, nomePdf: string) {
+  const id = idDoWord(pdfId);
+  if (!id) throw new Error("Este documento só tem o PDF guardado.");
+  await downloadDriveFile(id, nomePdf.replace(/\.pdf$/i, ".docx"), MIME_WORD);
+}
+
+async function enviar(file: File, options: DriveUploadOptions, codigo: string) {
   const nome = options.fileName || file.name || "ARQUIVO";
   const extensao = /\.[a-z0-9]{1,5}$/i.exec(file.name)?.[0] ?? "";
   const base = nomeSeguro(nome.replace(/\.[a-z0-9]{1,5}$/i, ""));
   const pastas = (options.folders ?? []).filter((p): p is string => Boolean(p)).map((p) => nomeSeguro(p));
-  const caminho = [options.category, ...pastas, `${crypto.randomUUID().slice(0, 8)}-${base}${extensao.toLowerCase()}`].join("/");
+  const caminho = [options.category, ...pastas, `${codigo}-${base}${extensao.toLowerCase()}`].join("/");
   const mimeType = file.type || "application/octet-stream";
   const { error } = await supabase.storage.from(BUCKET).upload(caminho, file, { contentType: mimeType, upsert: false });
   if (error) throw new Error(`Não foi possível salvar o arquivo: ${error.message}`);
@@ -62,7 +95,8 @@ export async function downloadDriveFile(fileId: string, fileName: string, mimeTy
  */
 export async function deleteDriveFile(fileId: string, _category?: DriveCategory) {
   if (ehArquivoAntigoDoDrive(fileId)) return;
-  const { error } = await supabase.storage.from(BUCKET).remove([fileId.slice(PREFIXO.length)]);
+  const ids = [fileId, idDoWord(fileId)].filter((id): id is string => Boolean(id));
+  const { error } = await supabase.storage.from(BUCKET).remove(ids.map((id) => id.slice(PREFIXO.length)));
   if (error) throw new Error(`Não foi possível apagar o arquivo: ${error.message}`);
 }
 

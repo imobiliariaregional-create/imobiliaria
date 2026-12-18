@@ -6,7 +6,7 @@ import type { AutorizacaoAdministracao, Imovel, Proprietario, StatusAutorizacao 
 import { normalizeSearch, upperOrNull } from "@/lib/forms";
 import { enderecoImovel } from "@/lib/imovelLabel";
 import { formatDate, todayISO } from "@/lib/format";
-import { deleteDriveFile, downloadDriveFile, getDriveFileBlob, uploadDriveFile } from "@/lib/googleDrive";
+import { deleteDriveFile, downloadDriveFile, downloadWordDoDocumento, getDriveFileBlob, idDoWord, uploadDocumentoGerado, uploadDriveFile } from "@/lib/googleDrive";
 import { enviarParaAssinatura, consultarStatusAssinatura, baixarDocumentoAssinado, blobParaBase64, STATUS_LABEL } from "@/lib/assinafy";
 import { confirmDeletion } from "@/lib/actions";
 import { useAuth } from "@/lib/auth";
@@ -147,7 +147,8 @@ export function AutorizacoesListPage() {
       : `${numero.replace("/", "-")} - ADITIVO INCLUSAO DE IMOVEL ${todayISO()}.pdf`;
     const cabecalho = { numeroContrato: numero, data: ehContrato ? item.data_inicio : todayISO(), tipoImovel: null };
     const blob = await gerarPdfDocumento(conteudo, cabecalho);
-    const uploaded = await uploadDriveFile(new File([blob], nomeArquivo, { type: "application/pdf" }), {
+    const word = await gerarWordDocumento(conteudo, cabecalho);
+    const uploaded = await uploadDocumentoGerado(new File([blob], nomeArquivo, { type: "application/pdf" }), word, {
       category: "autorizacao",
       folders: [item.proprietarios?.nome, numero],
       fileName: nomeArquivo,
@@ -165,7 +166,7 @@ export function AutorizacoesListPage() {
       }
       if (item.drive_file_id && item.drive_file_id !== uploaded.id) await deleteDriveFile(item.drive_file_id).catch(() => undefined);
     }
-    if (formato === "docx") downloadBlob(await gerarWordDocumento(conteudo, cabecalho), nomeArquivo.replace(/\.pdf$/, ".docx"));
+    if (formato === "docx") downloadBlob(word, nomeArquivo.replace(/\.pdf$/, ".docx"));
     else downloadBlob(blob, nomeArquivo);
     await reload();
   }
@@ -233,6 +234,7 @@ export function AutorizacoesListPage() {
               {canWrite && <Button onClick={() => setGerar({ item, tipo: "contrato" })}><FileText size={15} className="mr-1" /> Gerar contrato</Button>}
             </> : <>
               <Button variant="secondary" disabled={pendingDownload === item.id} onClick={() => download(item)}><Download size={15} className="mr-1" /> {pendingDownload === item.id ? "Baixando..." : "Baixar contrato"}</Button>
+              {idDoWord(item.drive_file_id) && <Button variant="secondary" onClick={() => downloadWordDoDocumento(item.drive_file_id!, item.drive_file_name ?? "contrato.pdf").catch((err) => alert(err instanceof Error ? err.message : "Erro ao baixar o Word."))}><Download size={15} className="mr-1" /> Baixar Word</Button>}
               {item.drive_mime_type === "application/pdf" && (!item.assinafy_document_id
                 ? canWrite && <Button variant="secondary" disabled={ocupado} onClick={() => abrirModalAssinatura(item)}><PenLine size={15} className="mr-1" /> Enviar para assinatura</Button>
                 : <>
