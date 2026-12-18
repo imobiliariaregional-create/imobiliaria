@@ -13,6 +13,7 @@ import { upperOrNull, useFormDraft } from "@/lib/forms";
 import { deleteDriveFile, downloadDriveFile, uploadDriveFile } from "@/lib/googleDrive";
 import { GerarDocumentoModal } from "@/components/GerarDocumentoModal";
 import { buscarSerieIgpm, calcularReajusteIgpm, formatarPercentual, linkCalculadoraIgpm, usaReajusteIgpm } from "@/lib/igpm";
+import { aluguelAntesDaRenovacao, pareceJaRenovado } from "@/lib/renovacao";
 import { buscarModelosAtivos } from "@/lib/administradora";
 import { gerarPdfDocumento, gerarWordDocumento, type FormatoDownload, resolverAditivoContrato } from "@/lib/documentosModelo";
 import { substituirPlaceholders } from "@/lib/placeholders";
@@ -59,6 +60,8 @@ export function ContratoDetailPage() {
   const [mesesProrrogacao, setMesesProrrogacao] = useState("12");
   const [modalRenovar, setModalRenovar] = useState(false);
   const [renovacao, setRenovacao] = useState({ meses: "12", valor: "", info: "", link: "", erro: "", pendente: false });
+  const [modalDesfazer, setModalDesfazer] = useState(false);
+  const [desfazer, setDesfazer] = useState({ meses: "12", valor: "", erro: "", pendente: false });
 
   async function reload() {
     const [contratoRes, pagamentosRes, laudosRes, notasRes, pessoasRes, aditivosRes] = await Promise.all([
@@ -259,9 +262,13 @@ export function ContratoDetailPage() {
     // Calcula o aluguel reajustado antes de criar o aditivo, para não sobrar aditivo sem prorrogação.
     const valorRenovado = renovacaoDoAditivo && usaReajusteIgpm(modelo.conteudo) ? await valorReajustadoIgpm(contrato) : null;
     const tipo: TipoAditivo = /RENOVA|PRORROGA/i.test(modelo.nome) ? "prazo" : "clausulas";
+    const inicioProrrogacao = contrato.vigencia_final ?? addMonthsISO(contrato.data_inicio, contrato.duracao_meses ?? 0);
+    const descricaoGerado = `GERADO PELO MODELO "${modelo.nome}"` + (renovacaoDoAditivo
+      ? `. PRORROGAÇÃO DE ${formatDate(inicioProrrogacao)} ATÉ ${formatDate(addMonthsISO(inicioProrrogacao, meses))}. ALUGUEL ANTERIOR: ${formatBRL(contrato.valor_aluguel)}`
+      : "");
     const { data: criado, error } = await supabase
       .from("aditivos_contratuais")
-      .insert({ contrato_id: id, data: todayISO(), tipo, titulo: modelo.nome, descricao: `GERADO PELO MODELO "${modelo.nome}"` })
+      .insert({ contrato_id: id, data: todayISO(), tipo, titulo: modelo.nome, descricao: descricaoGerado })
       .select("*")
       .single<AditivoContratual>();
     if (error) throw new Error(error.message);
@@ -296,6 +303,35 @@ export function ContratoDetailPage() {
     await reload();
   }
 
+  /** Evita prorrogar duas vezes: cada renovação soma mais um período ao contrato. */
+  function confirmarSeJaRenovado(meses: number) {
+    if (!contrato?.vigencia_final || !pareceJaRenovado(contrato.vigencia_final, todayISO())) return true;
+    return window.confirm(
+      `ATENÇÃO: este contrato já vai até ${formatDate(contrato.vigencia_final)}. Parece que já foi renovado.\n\n` +
+      `Se continuar, ele passará a ir de ${formatDate(contrato.vigencia_final)} até ${formatDate(addMonthsISO(contrato.vigencia_final, meses))}, com novo reajuste.\n\n` +
+      `Para refazer um aditivo, cancele e use "Desfazer renovação" antes. Renovar mesmo assim?`,
+    );
+  }
+
+  function abrirDesfazer() {
+    if (!contrato) return;
+    const valor = aluguelAntesDaRenovacao(contrato, pagamentos, 12);
+    setDesfazer({ meses: "12", valor: valor != null ? String(valor) : "", erro: "", pendente: false });
+    setModalDesfazer(true);
+  }
+
+  async function confirmarDesfazer() {
+    const valor = Number(desfazer.valor.replace(",", "."));
+    const meses = Number(desfazer.meses);
+    if (!Number.isInteger(meses) || meses < 1) { setDesfazer((d) => ({ ...d, erro: "Informe quantos meses devem ser desfeitos." })); return; }
+    if (!(valor > 0)) { setDesfazer((d) => ({ ...d, erro: "Informe o aluguel que valia antes da renovação." })); return; }
+    setDesfazer((d) => ({ ...d, pendente: true, erro: "" }));
+    const { error } = await supabase.rpc("desfazer_renovacao", { p_contrato_id: id, p_meses: meses, p_valor_aluguel: valor });
+    if (error) { setDesfazer((d) => ({ ...d, pendente: false, erro: error.message })); return; }
+    setModalDesfazer(false);
+    await reload();
+  }
+
   async function abrirRenovar() {
     if (!contrato) return;
     setRenovacao({ meses: "12", valor: contrato.valor_aluguel != null ? String(contrato.valor_aluguel) : "", info: "", link: "", erro: "", pendente: false });
@@ -317,6 +353,7 @@ export function ContratoDetailPage() {
   async function confirmarRenovar() {
     const valor = renovacao.valor.trim() === "" ? null : Number(renovacao.valor.replace(",", "."));
     if (valor !== null && !(valor > 0)) { setRenovacao((r) => ({ ...r, erro: "Informe um valor de aluguel válido." })); return; }
+    if (!confirmarSeJaRenovado(mesesValidos(renovacao.meses))) return;
     setRenovacao((r) => ({ ...r, pendente: true, erro: "" }));
     const { error } = await supabase.rpc("renovar_contrato", { p_contrato_id: id, p_meses: mesesValidos(renovacao.meses), p_valor_aluguel: valor });
     if (error) { setRenovacao((r) => ({ ...r, pendente: false, erro: error.message })); return; }
@@ -330,6 +367,8 @@ export function ContratoDetailPage() {
     if (error) { alert(error.message); return; }
     if (aditivo.drive_file_id) await deleteDriveFile(aditivo.drive_file_id, "aditivo");
     await reload();
+    // Excluir o documento não mexe nas datas: oferece voltar a vigência também.
+    if (aditivo.tipo === "prazo" && contrato?.tipo !== "venda" && window.confirm("O aditivo foi excluído, mas a vigência e o aluguel do contrato continuam como estavam.\n\nQuer desfazer também a renovação?")) abrirDesfazer();
   }
 
   async function alternarNaoRenovar(valor: boolean) {
@@ -388,6 +427,7 @@ export function ContratoDetailPage() {
           {(papel === "admin" || papel === "corretor") && (
             <div className="flex flex-wrap gap-2">
               {contrato.tipo !== "venda" && <Button type="button" variant="secondary" onClick={abrirRenovar} title="Prorroga o contrato sem gerar documento (por exemplo, quando o aditivo já foi feito)">Renovar contrato</Button>}
+              {contrato.tipo !== "venda" && papel === "admin" && <Button type="button" variant="secondary" onClick={abrirDesfazer} title="Volta o fim da vigência e o aluguel quando o contrato foi renovado a mais">Desfazer renovação</Button>}
               <Button type="button" variant="secondary" onClick={() => setModalAditivo(true)}>Gerar aditivo pelo modelo</Button>
             </div>
           )}
@@ -399,9 +439,15 @@ export function ContratoDetailPage() {
             <p>O aditivo usa os dados atuais deste contrato. O número do aditivo (#numero_aditivo) é preenchido ao salvar.</p>
             <p>No <b>aditivo de renovação</b>, ao salvar o contrato é prorrogado automaticamente: a vigência passa a ir até o fim da prorrogação, o aluguel passa ao valor reajustado pelo IGP-M e{contrato.tipo === "administracao" ? " as mensalidades dos meses novos são criadas" : " o contrato sai dos avisos de vencido"}.</p>
             <label className="flex items-center gap-2">Prorrogar por <input type="number" min={1} max={60} value={mesesProrrogacao} onChange={(e) => setMesesProrrogacao(e.target.value)} className="w-20 rounded-lg border border-slate-300 px-2 py-1 text-slate-900" /> meses (só no aditivo de renovação)</label>
+            {contrato.vigencia_final && <p>Período da renovação: <b>{formatDate(contrato.vigencia_final)}</b> até <b>{formatDate(addMonthsISO(contrato.vigencia_final, mesesValidos(mesesProrrogacao)))}</b>.</p>}
+            {pareceJaRenovado(contrato.vigencia_final, hoje) && <p className="rounded-lg bg-red-50 px-3 py-2 text-red-700"><b>Este contrato parece já renovado.</b> Um novo aditivo de renovação soma mais um período e mais um reajuste. Para refazer o aditivo, feche esta janela e use antes o botão "Desfazer renovação".</p>}
           </div>}
           carregarModelos={() => buscarModelosAtivos("aditivo_contrato", contrato.tipo)}
-          resolver={(conteudoModelo) => resolverAditivoContrato(ehModeloRenovacao(conteudoModelo) ? { ...contrato, duracao_meses: mesesValidos(mesesProrrogacao) } : contrato, conteudoModelo)}
+          resolver={async (conteudoModelo) => {
+            if (!ehModeloRenovacao(conteudoModelo)) return resolverAditivoContrato(contrato, conteudoModelo);
+            if (!confirmarSeJaRenovado(mesesValidos(mesesProrrogacao))) throw new Error("Geração cancelada: o contrato já está renovado.");
+            return resolverAditivoContrato({ ...contrato, duracao_meses: mesesValidos(mesesProrrogacao) }, conteudoModelo);
+          }}
           rotuloSalvar="Salvar e baixar PDF"
           onSalvar={salvarAditivoGerado}
           onClose={() => setModalAditivo(false)}
@@ -430,6 +476,31 @@ export function ContratoDetailPage() {
             <div className="flex justify-end gap-2">
               <Button type="button" variant="secondary" disabled={renovacao.pendente} onClick={() => setModalRenovar(false)}>Cancelar</Button>
               <Button type="button" disabled={renovacao.pendente} onClick={confirmarRenovar}>{renovacao.pendente ? "Salvando..." : "Confirmar renovação"}</Button>
+            </div>
+          </div>
+        </Modal>
+        <Modal open={modalDesfazer} title="Desfazer renovação" onClose={() => !desfazer.pendente && setModalDesfazer(false)}>
+          <div className="space-y-4">
+            <p className="text-sm text-slate-600">
+              Use quando o contrato foi renovado a mais ou quando precisar refazer o aditivo. Volta a vigência e o aluguel.
+              {contrato.tipo === "administracao" && " As mensalidades pendentes dos meses desfeitos são apagadas; meses já recebidos nunca são."}
+            </p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Desfazer quantos meses" htmlFor="desfazer_meses"><Input id="desfazer_meses" type="number" min={1} value={desfazer.meses} onChange={(e) => {
+                const meses = e.target.value;
+                const valor = aluguelAntesDaRenovacao(contrato, pagamentos, Number(meses));
+                setDesfazer((d) => ({ ...d, meses, valor: valor != null ? String(valor) : contrato.tipo === "administracao" ? "" : d.valor }));
+              }} /></Field>
+              <Field label="Aluguel que valia antes (R$)" htmlFor="desfazer_valor"><Input id="desfazer_valor" type="number" step="0.01" min={0.01} value={desfazer.valor} onChange={(e) => setDesfazer((d) => ({ ...d, valor: e.target.value }))} /></Field>
+            </div>
+            <p className="text-sm text-slate-500">
+              Fim da vigência: de <b>{formatDate(contrato.vigencia_final)}</b> volta para <b>{contrato.vigencia_final && Number(desfazer.meses) >= 1 ? formatDate(addMonthsISO(contrato.vigencia_final, -Math.round(Number(desfazer.meses)))) : "-"}</b>.
+              Aluguel atual: <b>{formatBRL(contrato.valor_aluguel)}</b>. O valor anterior aparece no texto do aditivo.
+            </p>
+            {desfazer.erro && <ErrorState message={desfazer.erro} />}
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="secondary" disabled={desfazer.pendente} onClick={() => setModalDesfazer(false)}>Cancelar</Button>
+              <Button type="button" variant="danger" disabled={desfazer.pendente} onClick={confirmarDesfazer}>{desfazer.pendente ? "Salvando..." : "Desfazer renovação"}</Button>
             </div>
           </div>
         </Modal>
