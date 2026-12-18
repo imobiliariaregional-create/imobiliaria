@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aluguelAntesDaRenovacao, pareceJaRenovado } from "./renovacao";
+import { aluguelAntesDaRenovacao, duracaoTotal, pareceJaRenovado } from "./renovacao";
 
 describe("renovação", () => {
   it("avisa quando o contrato vai muito além de hoje", () => {
@@ -9,8 +9,17 @@ describe("renovação", () => {
     expect(pareceJaRenovado(null, "2026-12-18")).toBe(false);
   });
 
+  it("calcula a duração pelas datas, mesmo com a duração errada no cadastro", () => {
+    expect(duracaoTotal({ data_inicio: "2023-01-01", vigencia_final: "2028-01-01", duracao_meses: 12 })).toBe(60);
+    expect(duracaoTotal({ data_inicio: "2023-01-01", vigencia_final: "2027-01-01", duracao_meses: null })).toBe(48);
+    expect(duracaoTotal({ data_inicio: "2026-01-01", vigencia_final: "2026-12-31", duracao_meses: 12 })).toBe(12);
+    expect(duracaoTotal({ data_inicio: "2026-10-31", vigencia_final: "2027-02-28", duracao_meses: 4 })).toBe(4);
+    expect(duracaoTotal({ data_inicio: "2026-01-01", vigencia_final: null, duracao_meses: 12 })).toBe(12);
+    expect(duracaoTotal(undefined)).toBeNull();
+  });
+
   it("acha o aluguel que valia antes, na administração", () => {
-    const contrato = { tipo: "administracao" as const, data_inicio: "2026-01-01", duracao_meses: 36 };
+    const contrato = { tipo: "administracao" as const, data_inicio: "2026-01-01", duracao_meses: 36, vigencia_final: "2029-01-01" };
     const pagamentos = [
       { mes_referencia: "2026-12-01", valor_bruto: 1500 },
       { mes_referencia: "2027-12-01", valor_bruto: 1593.89 },

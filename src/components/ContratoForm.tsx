@@ -1,3 +1,4 @@
+import { duracaoTotal } from "@/lib/renovacao";
 import { FormEvent, useMemo, useState } from "react";
 import { Card, Field, Input, Select, Textarea, Button, Label, ErrorState } from "@/components/ui";
 import { CurrencyInput } from "@/components/CurrencyInput";
@@ -56,7 +57,7 @@ export function ContratoForm({
   const [valorAluguel, setValorAluguel] = useState<number | null>(() =>
     parseBRLInput(getDraftValue(draftId, "valor_aluguel_display", String(defaultValues?.valor_aluguel ?? ""))),
   );
-  const [duracaoMeses, setDuracaoMeses] = useState<string | number>(() => getDraftValue(draftId, "duracao_meses", String(defaultValues?.duracao_meses ?? "")));
+  const [duracaoMeses, setDuracaoMeses] = useState<string | number>(() => getDraftValue(draftId, "duracao_meses", String(duracaoTotal(defaultValues) ?? "")));
   const [dataInicio, setDataInicio] = useState(() => getDraftValue(draftId, "data_inicio", defaultValues?.data_inicio ?? todayISO()));
   const [recebimentoAluguel, setRecebimentoAluguel] = useState(() => getDraftValue(draftId, "recebimento_aluguel", defaultValues?.recebimento_aluguel ?? "proprietario"));
   const [modalImovel, setModalImovel] = useState(false);
