@@ -339,6 +339,8 @@ export const PLACEHOLDERS: PlaceholderInfo[] = [
   { codigo: "#valor_aluguel_reajustado", descricao: "Aluguel reajustado pelo IGP-M (não reduz se o índice for negativo). Só em aditivos", categoria: "Contrato" },
   { codigo: "#valor_aluguel_reajustado_extenso", descricao: "Aluguel reajustado por extenso", categoria: "Contrato" },
   { codigo: "#igpm_acumulado", descricao: "IGP-M acumulado em 12 meses (ex: 4,12%). Só em aditivos", categoria: "Contrato" },
+  { codigo: "#igpm_memoria_calculo", descricao: "Memória de cálculo do IGP-M: fonte, variação de cada mês, fator e conta. Só em aditivos", categoria: "Contrato" },
+  { codigo: "#igpm_link", descricao: "Link da Calculadora do Cidadão (Banco Central) já com o resultado do reajuste. Só em aditivos", categoria: "Contrato" },
   { codigo: "#igpm_periodo", descricao: "Meses do IGP-M usados (ex: outubro/2025 a setembro/2026)", categoria: "Contrato" },
   { codigo: "#dia_pagamento", descricao: "Dia de pagamento do aluguel", categoria: "Contrato" },
   { codigo: "#valor_aluguel", descricao: "Valor do aluguel em R$", categoria: "Contrato" },

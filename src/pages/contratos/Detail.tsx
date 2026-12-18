@@ -12,7 +12,7 @@ import { useAuth } from "@/lib/auth";
 import { upperOrNull, useFormDraft } from "@/lib/forms";
 import { deleteDriveFile, downloadDriveFile, uploadDriveFile } from "@/lib/googleDrive";
 import { GerarDocumentoModal } from "@/components/GerarDocumentoModal";
-import { buscarSerieIgpm, calcularReajusteIgpm, formatarPercentual, usaReajusteIgpm } from "@/lib/igpm";
+import { buscarSerieIgpm, calcularReajusteIgpm, formatarPercentual, linkCalculadoraIgpm, usaReajusteIgpm } from "@/lib/igpm";
 import { buscarModelosAtivos } from "@/lib/administradora";
 import { gerarPdfDocumento, gerarWordDocumento, type FormatoDownload, resolverAditivoContrato } from "@/lib/documentosModelo";
 import { substituirPlaceholders } from "@/lib/placeholders";
@@ -58,7 +58,7 @@ export function ContratoDetailPage() {
   const [modalAditivo, setModalAditivo] = useState(false);
   const [mesesProrrogacao, setMesesProrrogacao] = useState("12");
   const [modalRenovar, setModalRenovar] = useState(false);
-  const [renovacao, setRenovacao] = useState({ meses: "12", valor: "", info: "", erro: "", pendente: false });
+  const [renovacao, setRenovacao] = useState({ meses: "12", valor: "", info: "", link: "", erro: "", pendente: false });
 
   async function reload() {
     const [contratoRes, pagamentosRes, laudosRes, notasRes, pessoasRes, aditivosRes] = await Promise.all([
@@ -298,17 +298,17 @@ export function ContratoDetailPage() {
 
   async function abrirRenovar() {
     if (!contrato) return;
-    setRenovacao({ meses: "12", valor: contrato.valor_aluguel != null ? String(contrato.valor_aluguel) : "", info: "", erro: "", pendente: false });
+    setRenovacao({ meses: "12", valor: contrato.valor_aluguel != null ? String(contrato.valor_aluguel) : "", info: "", link: "", erro: "", pendente: false });
     setModalRenovar(true);
   }
 
   async function calcularIgpmRenovacao() {
     if (!contrato) return;
-    setRenovacao((r) => ({ ...r, pendente: true, erro: "", info: "" }));
+    setRenovacao((r) => ({ ...r, pendente: true, erro: "", info: "", link: "" }));
     try {
       const inicio = contrato.vigencia_final ?? contrato.data_inicio;
       const r = calcularReajusteIgpm(await buscarSerieIgpm(inicio), inicio, Number(contrato.valor_aluguel ?? 0));
-      setRenovacao((atual) => ({ ...atual, pendente: false, valor: String(r.valorReajustado), info: `IGP-M acumulado de ${r.periodo}: ${formatarPercentual(r.acumulado)}${r.acumulado > 0 ? "" : " (sem redução do aluguel)"}.` }));
+      setRenovacao((atual) => ({ ...atual, pendente: false, valor: String(r.valorReajustado), link: linkCalculadoraIgpm(r), info: `IGP-M acumulado de ${r.periodo}: ${formatarPercentual(r.acumulado)}${r.acumulado > 0 ? "" : " (sem redução do aluguel)"}.` }));
     } catch (err) {
       setRenovacao((atual) => ({ ...atual, pendente: false, erro: err instanceof Error ? err.message : "Erro ao consultar o IGP-M." }));
     }
@@ -420,7 +420,12 @@ export function ContratoDetailPage() {
               Novo fim da vigência: <b>{contrato.vigencia_final ? formatDate(addMonthsISO(contrato.vigencia_final, mesesValidos(renovacao.meses))) : "-"}</b>
             </p>
             <Button type="button" variant="secondary" disabled={renovacao.pendente} onClick={calcularIgpmRenovacao}>Calcular aluguel pelo IGP-M</Button>
-            {renovacao.info && <p className="text-sm text-brand-800">{renovacao.info}</p>}
+            {renovacao.info && (
+              <p className="text-sm text-brand-800">
+                {renovacao.info}{" "}
+                {renovacao.link && <a href={renovacao.link} target="_blank" rel="noreferrer" className="font-semibold underline">Conferir no Banco Central</a>}
+              </p>
+            )}
             {renovacao.erro && <ErrorState message={renovacao.erro} />}
             <div className="flex justify-end gap-2">
               <Button type="button" variant="secondary" disabled={renovacao.pendente} onClick={() => setModalRenovar(false)}>Cancelar</Button>

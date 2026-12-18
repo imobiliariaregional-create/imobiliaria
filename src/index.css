@@ -46,6 +46,11 @@ textarea {
   }
 }
 
+/* Links compridos (ex.: conferência do IGP-M) quebram em vez de passar da borda. */
+.clause-rich-content {
+  overflow-wrap: anywhere;
+}
+
 .clause-rich-content table {
   border-collapse: collapse;
 }

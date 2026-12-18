@@ -4,16 +4,20 @@ import { mesPorExtenso } from "@/lib/recibos";
 
 /**
  * Reajuste do aluguel pelo IGP-M/FGV, índice usado nos contratos.
- * Fonte: série 189 do SGS do Banco Central (variação mensal do IGP-M, em %), pública e
- * acessível direto do navegador.
+ * Fonte: série 28655 do SGS do Banco Central (variação mensal do IGP-M, em %, com todas as casas
+ * decimais). É a mesma série da Calculadora do Cidadão, então o resultado confere com ela nos
+ * centavos. A série 189 é o mesmo índice arredondado em duas casas.
  */
-const SERIE_IGPM = "https://api.bcb.gov.br/dados/serie/bcdata.sgs.189/dados";
+const NUMERO_SERIE = "28655";
+const SERIE_IGPM = `https://api.bcb.gov.br/dados/serie/bcdata.sgs.${NUMERO_SERIE}/dados`;
+const CALCULADORA = "https://www3.bcb.gov.br/CALCIDADAO/publico/corrigirPorIndice.do?method=corrigirPorIndice";
 
 export interface PontoIgpm { data: string; valor: string } // data "dd/mm/aaaa" (primeiro dia do mês)
 
 export interface ReajusteIgpm {
   meses: { mes: string; variacao: number }[]; // mes "aaaa-mm-01"
-  acumulado: number; // em %, ex.: 4.12
+  fator: number; // ex.: 1.0625941 (7 casas, como a Calculadora do Cidadão)
+  acumulado: number; // em %, arredondado em duas casas, ex.: 6.26
   periodo: string; // "outubro/2025 a setembro/2026"
   valorAnterior: number;
   valorReajustado: number; // igual ao anterior quando o acumulado não é positivo
@@ -22,6 +26,17 @@ export interface ReajusteIgpm {
 function paraISO(dataBR: string) {
   const [dia, mes, ano] = dataBR.split("/");
   return `${ano}-${mes}-${dia}`;
+}
+
+/** Link da Calculadora do Cidadão (Banco Central) já com o período, o valor e o resultado. */
+export function linkCalculadoraIgpm(r: ReajusteIgpm) {
+  const mesAno = (iso: string) => `${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+  const valor = r.valorAnterior.toFixed(2).replace(".", ",");
+  return `${CALCULADORA}&aba=1&selIndice=${NUMERO_SERIE}IGP-M&dataInicial=${mesAno(r.meses[0].mes)}&dataFinal=${mesAno(r.meses[r.meses.length - 1].mes)}&valorCorrecao=${valor}`;
+}
+
+function formatarFator(fator: number) {
+  return fator.toLocaleString("pt-BR", { minimumFractionDigits: 7, maximumFractionDigits: 7 });
 }
 
 export function formatarPercentual(valor: number) {
@@ -42,11 +57,12 @@ export function calcularReajusteIgpm(serie: PontoIgpm[], inicioReajusteISO: stri
   if (meses.length < 12) {
     throw new Error("O Banco Central não devolveu 12 meses de IGP-M para calcular o reajuste. Tente de novo em alguns minutos ou preencha o reajuste manualmente no texto.");
   }
-  const fator = meses.reduce((f, m) => f * (1 + m.variacao / 100), 1);
+  const fator = Math.round(meses.reduce((f, m) => f * (1 + m.variacao / 100), 1) * 1e7) / 1e7;
   const acumulado = Math.round((fator - 1) * 10000) / 100;
-  const valorReajustado = acumulado > 0 ? Math.round(valorAnterior * (1 + acumulado / 100) * 100) / 100 : valorAnterior;
+  const valorReajustado = acumulado > 0 ? Math.round(valorAnterior * fator * 100) / 100 : valorAnterior;
   return {
     meses,
+    fator,
     acumulado,
     periodo: `${mesPorExtenso(meses[0].mes)} a ${mesPorExtenso(meses[meses.length - 1].mes)}`,
     valorAnterior,
@@ -69,18 +85,32 @@ export async function buscarSerieIgpm(inicioReajusteISO: string, hoje = new Date
   return resposta.json() as Promise<PontoIgpm[]>;
 }
 
-/** Códigos do reajuste para os modelos de aditivo. */
+/** Como o reajuste foi calculado: índice, variação de cada mês, fator e conta. */
+export function memoriaCalculoIgpm(r: ReajusteIgpm): string {
+  const variacoes = r.meses.map((m) => `${m.mes.slice(5, 7)}/${m.mes.slice(0, 4)}: ${formatarPercentual(m.variacao)}`).join("; ");
+  const conta = r.acumulado > 0
+    ? `${formatBRL(r.valorAnterior)} × ${formatarFator(r.fator)} = ${formatBRL(r.valorReajustado)}`
+    : "sem aplicação ao aluguel, por não haver variação positiva";
+  return `índice IGP-M, apurado pela FGV e divulgado pelo Banco Central do Brasil (série ${NUMERO_SERIE} do Sistema Gerenciador de Séries Temporais); variações mensais, aqui arredondadas em duas casas decimais: ${variacoes}; fator acumulado, obtido pela multiplicação das 12 variações mensais sem arredondamento: ${formatarFator(r.fator)}; cálculo: ${conta}`;
+}
+
+/** Códigos do reajuste para os modelos de aditivo. Os textos entram em HTML: o "&" do link vai escapado. */
 export function placeholdersReajuste(r: ReajusteIgpm): Record<string, string> {
   const acumulado = formatarPercentual(r.acumulado);
+  const link = linkCalculadoraIgpm(r).replace(/&/g, "&amp;");
+  const memoria = memoriaCalculoIgpm(r);
+  const conferencia = `Memória de cálculo: ${memoria}. Conferência na Calculadora do Cidadão, do Banco Central do Brasil, no endereço: ${link}`;
   const reajustado = `${formatBRL(r.valorReajustado)} (${valorPorExtensoBRL(r.valorReajustado)})`;
   return {
     igpm_acumulado: acumulado,
     igpm_periodo: r.periodo,
+    igpm_memoria_calculo: memoria,
+    igpm_link: link,
     valor_aluguel_reajustado: formatBRL(r.valorReajustado),
     valor_aluguel_reajustado_extenso: valorPorExtensoBRL(r.valorReajustado),
     texto_reajuste_igpm: r.acumulado > 0
-      ? `O aluguel mensal de ${formatBRL(r.valorAnterior)} fica reajustado pela variação acumulada do IGP-M/FGV no período de ${r.periodo}, de ${acumulado}, passando a ser de ${reajustado}.`
-      : `A variação acumulada do IGP-M/FGV no período de ${r.periodo} foi de ${acumulado}, razão pela qual o aluguel mensal permanece em ${reajustado}, sem redução.`,
+      ? `O aluguel mensal de ${formatBRL(r.valorAnterior)} fica reajustado pela variação acumulada do IGP-M/FGV no período de ${r.periodo}, de ${acumulado}, passando a ser de ${reajustado}. ${conferencia}`
+      : `A variação acumulada do IGP-M/FGV no período de ${r.periodo} foi de ${acumulado}, razão pela qual o aluguel mensal permanece em ${reajustado}, sem redução. ${conferencia}`,
   };
 }
 

@@ -23,6 +23,7 @@ import {
   TextWrappingSide,
   PageBreak,
   PageOrientation,
+  ExternalHyperlink,
 } from "docx";
 import { parseClauseHtml, runsToPlainText, type Align, type ContentBlock, type ParagraphBlock, type TableBlock, type TableCell as ClauseTableCell, type TextRun } from "@/lib/richText";
 import { linhasCabecalho, type CabecalhoDocumento } from "@/lib/contratoDocumento";
@@ -105,7 +106,10 @@ interface Word {
   italic: boolean;
   color?: string;
   brk?: boolean;
+  link?: string; // endereço completo, mesmo quando o texto é só um pedaço dele
 }
+
+const COR_LINK = "1D4ED8";
 
 function fontFor(bold: boolean, italic: boolean) {
   if (bold && italic) return "bolditalic";
@@ -122,7 +126,8 @@ function tokenizeRuns(runs: TextRun[]): Word[] {
       continue;
     }
     for (const parte of run.text.split(" ").filter((p) => p.length > 0)) {
-      palavras.push({ text: parte, bold: !!run.bold, italic: !!run.italic, color: run.color });
+      const link = /^https?:\/\//.test(parte) ? parte : undefined;
+      palavras.push({ text: parte, bold: !!run.bold, italic: !!run.italic, color: link ? COR_LINK : run.color, link });
     }
   }
   return palavras;
@@ -143,6 +148,28 @@ function quebrarEmLinhas(doc: jsPDF, palavras: Word[], larguraMax: number): Word
     const largura = doc.getTextWidth(palavra.text);
     const espaco = doc.getTextWidth(" ");
     const espacoExtra = atual.length > 0 ? espaco : 0;
+    if (largura > larguraMax) {
+      // Palavra maior que a linha (ex.: link comprido): preenche a linha atual e continua nas seguintes.
+      let resto = palavra.text;
+      while (resto) {
+        const livre = larguraMax - larguraAtual - (atual.length > 0 ? espaco : 0);
+        let n = resto.length;
+        while (n > 0 && doc.getTextWidth(resto.slice(0, n)) > livre) n--;
+        if (n === 0 && atual.length === 0) n = 1;
+        if (n > 0) {
+          const pedaco = resto.slice(0, n);
+          larguraAtual += (atual.length > 0 ? espaco : 0) + doc.getTextWidth(pedaco);
+          atual.push({ ...palavra, text: pedaco });
+          resto = resto.slice(n);
+        }
+        if (resto) {
+          linhas.push(atual);
+          atual = [];
+          larguraAtual = 0;
+        }
+      }
+      continue;
+    }
     if (atual.length > 0 && larguraAtual + espacoExtra + largura > larguraMax) {
       linhas.push(atual);
       atual = [palavra];
@@ -177,6 +204,10 @@ function desenharLinhaComEstilo(doc: jsPDF, linha: Word[], x: number, y: number,
     doc.setFont("helvetica", fontFor(palavra.bold, palavra.italic));
     doc.setTextColor(...(palavra.color ? hexParaRgb(palavra.color) : COR_TEXTO_PADRAO));
     doc.text(palavra.text, cursorX, y);
+    if (palavra.link) {
+      const altura = doc.getFontSize() * 0.3528;
+      doc.link(cursorX, y - altura, larguras[idx], altura * 1.25, { url: palavra.link });
+    }
     cursorX += larguras[idx] + gap;
   });
   doc.setTextColor(...COR_TEXTO_PADRAO);
@@ -453,14 +484,18 @@ function mapAlignDocx(align: Align) {
   return AlignmentType.LEFT;
 }
 
-function runsToDocxRuns(runs: TextRun[]): DocxTextRun[] {
-  const out: DocxTextRun[] = [];
+function runsToDocxRuns(runs: TextRun[]): (DocxTextRun | ExternalHyperlink)[] {
+  const out: (DocxTextRun | ExternalHyperlink)[] = [];
   for (const run of runs) {
     if (run.text === "\n") {
       out.push(new DocxTextRun({ text: "", break: 1 }));
       continue;
     }
-    out.push(new DocxTextRun({ text: run.text, bold: run.bold, italics: run.italic, color: run.color }));
+    for (const parte of run.text.split(/(https?:\/\/\S+)/).filter((p) => p !== "")) {
+      const ehLink = /^https?:\/\//.test(parte);
+      const texto = new DocxTextRun({ text: parte, bold: run.bold, italics: run.italic, color: ehLink ? COR_LINK : run.color });
+      out.push(ehLink ? new ExternalHyperlink({ link: parte, children: [texto] }) : texto);
+    }
   }
   return out;
 }
