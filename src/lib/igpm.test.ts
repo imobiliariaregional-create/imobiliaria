@@ -30,6 +30,25 @@ describe("reajuste pelo IGP-M", () => {
     expect(placeholdersReajuste(r).texto_reajuste_igpm).toContain("sem redução");
   });
   it("avisa quando faltam meses publicados", () => {
-    expect(() => calcularReajusteIgpm(serie, "2026-03-10", 700)).toThrow(/não está disponível/);
+    expect(() => calcularReajusteIgpm(serie, "2026-03-10", 700)).toThrow(/não devolveu 12 meses/);
+  });
+});
+
+describe("buscarSerieIgpm", () => {
+  it("para renovação no futuro, busca até hoje (últimos meses publicados)", async () => {
+    const chamadas: string[] = [];
+    const original = globalThis.fetch;
+    globalThis.fetch = (async (url: string) => { chamadas.push(String(url)); return { ok: true, json: async () => [] }; }) as unknown as typeof fetch;
+    try {
+      const { buscarSerieIgpm } = await import("@/lib/igpm");
+      await buscarSerieIgpm("2027-06-15", new Date(2026, 11, 18));
+      expect(chamadas[0]).toContain("dataInicial=01/06/2025");
+      expect(chamadas[0]).toContain("dataFinal=18/12/2026");
+      await buscarSerieIgpm("2026-10-05", new Date(2026, 11, 18));
+      expect(chamadas[1]).toContain("dataInicial=01/04/2025");
+      expect(chamadas[1]).toContain("dataFinal=31/10/2026");
+    } finally {
+      globalThis.fetch = original;
+    }
   });
 });

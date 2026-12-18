@@ -40,7 +40,7 @@ export function calcularReajusteIgpm(serie: PontoIgpm[], inicioReajusteISO: stri
     .sort((a, b) => a.mes.localeCompare(b.mes));
   const meses = anteriores.slice(-12);
   if (meses.length < 12) {
-    throw new Error("O IGP-M dos 12 meses anteriores ao reajuste ainda não está disponível no Banco Central. Preencha o reajuste manualmente no texto.");
+    throw new Error("O Banco Central não devolveu 12 meses de IGP-M para calcular o reajuste. Tente de novo em alguns minutos ou preencha o reajuste manualmente no texto.");
   }
   const fator = meses.reduce((f, m) => f * (1 + m.variacao / 100), 1);
   const acumulado = Math.round((fator - 1) * 10000) / 100;
@@ -54,13 +54,17 @@ export function calcularReajusteIgpm(serie: PontoIgpm[], inicioReajusteISO: stri
   };
 }
 
-export async function buscarSerieIgpm(inicioReajusteISO: string): Promise<PontoIgpm[]> {
+export async function buscarSerieIgpm(inicioReajusteISO: string, hoje = new Date()): Promise<PontoIgpm[]> {
   const [ano, mes] = inicioReajusteISO.split("-").map(Number);
-  // Pega 15 meses para trás, com folga para meses ainda não publicados.
-  const inicio = new Date(Date.UTC(ano, mes - 1 - 15, 1));
-  const dataInicial = `01/${String(inicio.getUTCMonth() + 1).padStart(2, "0")}/${inicio.getUTCFullYear()}`;
-  const dataFinal = `${String(new Date(Date.UTC(ano, mes, 0)).getUTCDate()).padStart(2, "0")}/${String(mes).padStart(2, "0")}/${ano}`;
-  const resposta = await fetch(`${SERIE_IGPM}?formato=json&dataInicial=${dataInicial}&dataFinal=${dataFinal}`).catch(() => null);
+  // Busca até o mês do reajuste ou até hoje, o que vier antes: se a renovação começa no futuro,
+  // os meses mais recentes ainda não existem e o cálculo usa os 12 últimos já publicados.
+  const fimReajuste = new Date(Date.UTC(ano, mes, 0));
+  const hojeUTC = new Date(Date.UTC(hoje.getFullYear(), hoje.getMonth(), hoje.getDate()));
+  const fim = fimReajuste < hojeUTC ? fimReajuste : hojeUTC;
+  // 18 meses para trás, com folga para os meses que o Banco Central ainda não publicou.
+  const inicio = new Date(Date.UTC(fim.getUTCFullYear(), fim.getUTCMonth() - 18, 1));
+  const br = (d: Date) => `${String(d.getUTCDate()).padStart(2, "0")}/${String(d.getUTCMonth() + 1).padStart(2, "0")}/${d.getUTCFullYear()}`;
+  const resposta = await fetch(`${SERIE_IGPM}?formato=json&dataInicial=${br(inicio)}&dataFinal=${br(fim)}`).catch(() => null);
   if (!resposta?.ok) throw new Error("Não foi possível consultar o IGP-M no Banco Central agora. Tente de novo em alguns minutos.");
   return resposta.json() as Promise<PontoIgpm[]>;
 }
